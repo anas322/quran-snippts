@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+
+  "name": "Quran Snippets",
+  "description": "صدقة جارية لام صديقي محمد هدهود رحمة الله عليها",
+  "version": "1.2.0",
+  "icons": {
+    "16": "/assets/images/icons/quran-16.png",
+    "48": "/assets/images/icons/quran-48.png",
+    "128": "/assets/images/icons/quran-128.png"
+  },
+
+  "permissions": ["storage", "activeTab"],
+
+  "action": {
+    "default_title": "Quran Snippets",
+    "default_popup": "popup.html"
+  },
+
+  "options_ui": {
+    "page": "popup.html",
+    "open_in_tab": false
+  },
+
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*"],
+      "js": ["/assets/js/content-script.js"],
+      "css": ["/assets/css/style.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

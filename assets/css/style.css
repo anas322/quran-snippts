@@ -1,0 +1,718 @@
+/* =========================================================
+   Quran Snippets — page-injected styles
+   All class names are namespaced with .qs- to avoid clashing
+   with host pages.
+   ========================================================= */
+
+@import url("https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Baloo+Bhaijaan+2:wght@400;600;700&display=swap");
+
+/* ---- Theme tokens ---- */
+.qs-root {
+  --qs-bg: rgba(18, 20, 26, 0.78);
+  --qs-bg-strong: rgba(18, 20, 26, 0.92);
+  --qs-surface: rgba(255, 255, 255, 0.06);
+  --qs-surface-hover: rgba(255, 255, 255, 0.12);
+  --qs-border: rgba(255, 255, 255, 0.14);
+  --qs-text: #f5f1ea;
+  --qs-muted: rgba(245, 241, 234, 0.65);
+  --qs-accent: #d4af37; /* warm gold */
+  --qs-accent-soft: rgba(212, 175, 55, 0.18);
+  --qs-pink: #ff006c;
+  --qs-radius: 12px;
+  --qs-radius-sm: 8px;
+  --qs-shadow: 0 18px 44px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.22);
+  --qs-easing: cubic-bezier(0.2, 0.9, 0.25, 1);
+  all: initial;
+}
+
+/* ---- Toast container ---- */
+.qs-toast {
+  all: initial;
+  font-family:
+    "Baloo Bhaijaan 2",
+    "Amiri",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  color: var(--qs-text);
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: min(360px, calc(100vw - 24px));
+  background:
+    linear-gradient(
+      180deg,
+      rgba(40, 30, 60, 0.55) 0%,
+      rgba(18, 20, 26, 0.55) 100%
+    ),
+    var(--qs-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--qs-border);
+  border-radius: var(--qs-radius);
+  box-shadow: var(--qs-shadow);
+  z-index: 2147483647; /* render above everything */
+  overflow: hidden;
+  transform: translateX(calc(100% + 40px));
+  opacity: 0;
+  transition:
+    transform 0.55s var(--qs-easing),
+    opacity 0.4s var(--qs-easing);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.qs-toast.qs-visible {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.qs-toast * {
+  box-sizing: border-box;
+}
+
+/* ---- Header ---- */
+.qs-toast__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 8px;
+  gap: 8px;
+  border-bottom: 1px solid var(--qs-border);
+}
+
+.qs-toast__ref {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qs-toast__brand {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--qs-accent-soft);
+  color: var(--qs-accent);
+  flex-shrink: 0;
+}
+
+.qs-toast__brand svg {
+  width: 14px;
+  height: 14px;
+}
+
+.qs-toast__meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.qs-toast__surah {
+  font-family: "Amiri", serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--qs-text);
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.qs-toast__ayah {
+  font-size: 10px;
+  color: var(--qs-muted);
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.qs-toast__ayah b {
+  color: var(--qs-accent);
+  font-weight: 600;
+}
+
+/* ---- Body ---- */
+.qs-toast__body {
+  padding: 10px 14px 10px;
+  max-height: 180px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.qs-toast__body::-webkit-scrollbar {
+  width: 6px;
+}
+.qs-toast__body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 3px;
+}
+
+.qs-toast__verse {
+  font-family: "Amiri", "Baloo Bhaijaan 2", serif;
+  font-size: 17px;
+  line-height: 1.85;
+  font-weight: 400;
+  margin: 0;
+  color: var(--qs-text);
+  direction: rtl;
+  text-align: right;
+  word-spacing: 2px;
+}
+
+.qs-toast__translation {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--qs-border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--qs-muted);
+  direction: ltr;
+  text-align: left;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  animation: qs-fade-in 0.3s ease;
+}
+
+.qs-toast__translation[hidden] {
+  display: none;
+}
+
+/* ---- Word-by-word inline spans (with hover tooltip) ---- */
+.qs-word {
+  display: inline;
+  padding: 0 1px;
+  border-radius: 4px;
+  position: relative;
+  unicode-bidi: isolate;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+  cursor: help;
+}
+
+.qs-word:hover {
+  background: rgba(212, 175, 55, 0.18);
+  color: #fff;
+}
+
+.qs-word--marker {
+  cursor: default;
+}
+
+.qs-word--marker:hover {
+  background: transparent;
+}
+
+/* Read-along: active word during audio playback */
+.qs-word--active {
+  background: linear-gradient(
+    180deg,
+    rgba(212, 175, 55, 0.42) 0%,
+    rgba(212, 175, 55, 0.18) 100%
+  );
+  color: #fff;
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.4);
+  border-radius: 5px;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+/* Tooltip for word-by-word: shows transliteration on top, translation below */
+.qs-word[data-tip-en]:hover::after {
+  content: attr(data-tip-tr) "\A" attr(data-tip-en);
+  white-space: pre-line;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--qs-bg-strong);
+  color: var(--qs-text);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--qs-border);
+  box-shadow: var(--qs-shadow);
+  pointer-events: none;
+  direction: ltr;
+  text-align: center;
+  max-width: 220px;
+  z-index: 10;
+}
+
+/* ---- Tafsir panel ---- */
+.qs-toast__tafsir {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-top: 1px dashed var(--qs-border);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+  animation: qs-fade-in 0.25s ease;
+}
+
+.qs-toast__tafsir[hidden] {
+  display: none;
+}
+
+.qs-toast__tafsir-source {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--qs-accent);
+  margin-bottom: 6px;
+  font-family: "Amiri", serif;
+}
+
+.qs-toast__tafsir-text {
+  font-family: "Amiri", "Baloo Bhaijaan 2", serif;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--qs-text);
+  margin: 0;
+  direction: rtl;
+  text-align: right;
+}
+
+@keyframes qs-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---- Actions row ---- */
+.qs-toast__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--qs-border);
+}
+
+.qs-btn {
+  all: unset;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: var(--qs-radius-sm);
+  transition:
+    background 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s ease;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.qs-btn--primary {
+  background: linear-gradient(135deg, var(--qs-accent) 0%, #b8862a 100%);
+  color: #1a1208;
+  flex: 0 1 auto;
+  margin-inline-end: auto;
+}
+
+.qs-btn--primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(212, 175, 55, 0.35);
+}
+
+.qs-btn--primary:active {
+  transform: translateY(0);
+}
+
+.qs-btn--icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--qs-muted);
+  background: transparent;
+  border-radius: 7px;
+  position: relative;
+}
+
+.qs-btn--icon:hover {
+  background: var(--qs-surface-hover);
+  color: var(--qs-text);
+}
+
+.qs-btn--icon.qs-active {
+  background: var(--qs-accent-soft);
+  color: var(--qs-accent);
+}
+
+.qs-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.qs-btn--primary svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Tooltip */
+.qs-btn[data-tip] {
+  position: relative;
+}
+
+.qs-btn[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--qs-bg-strong);
+  color: var(--qs-text);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  border: 1px solid var(--qs-border);
+}
+
+/* Progress bar (auto-dismiss timer) */
+.qs-toast__progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.qs-toast__progress-bar {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, var(--qs-accent) 0%, var(--qs-pink) 100%);
+  transform-origin: right center;
+  transform: scaleX(1);
+  transition: transform linear;
+}
+
+.qs-toast.qs-paused .qs-toast__progress-bar {
+  transition: none;
+}
+
+/* ---- Audio widget ---- */
+.qs-audio {
+  all: initial;
+  font-family: "Baloo Bhaijaan 2", system-ui, sans-serif;
+  position: fixed;
+  right: 16px;
+  width: min(360px, calc(100vw - 24px));
+  background: var(--qs-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--qs-border);
+  border-radius: var(--qs-radius);
+  box-shadow: var(--qs-shadow);
+  z-index: 2147483646;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  transform: translateX(calc(100% + 40px));
+  opacity: 0;
+  transition:
+    transform 0.5s var(--qs-easing),
+    opacity 0.35s var(--qs-easing),
+    top 0.4s var(--qs-easing);
+  box-sizing: border-box;
+}
+
+.qs-audio * {
+  box-sizing: border-box;
+}
+
+.qs-audio.qs-visible {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.qs-audio__play {
+  all: unset;
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--qs-accent) 0%, #b8862a 100%);
+  color: #1a1208;
+  flex-shrink: 0;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.18s ease;
+}
+
+.qs-audio__play:hover {
+  transform: scale(1.06);
+  box-shadow: 0 4px 12px rgba(212, 175, 55, 0.35);
+}
+
+.qs-audio__play svg {
+  width: 14px;
+  height: 14px;
+}
+
+.qs-audio__track {
+  flex: 1;
+  min-width: 0;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  position: relative;
+  cursor: pointer;
+  overflow: visible;
+}
+
+.qs-audio__track-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  background: linear-gradient(90deg, var(--qs-accent) 0%, #b8862a 100%);
+  border-radius: 999px;
+  transition: width 0.1s linear;
+  pointer-events: none;
+}
+
+.qs-audio__track-handle {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  background: var(--qs-accent);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition:
+    opacity 0.18s ease,
+    left 0.1s linear;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.qs-audio:hover .qs-audio__track-handle {
+  opacity: 1;
+}
+
+.qs-audio__track.qs-loading {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  background-size: 200% 100%;
+  animation: qs-shimmer 1.2s linear infinite;
+}
+
+.qs-audio__time {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--qs-muted);
+  white-space: nowrap;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  min-width: 60px;
+  text-align: center;
+}
+
+@keyframes qs-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.qs-audio__close {
+  all: unset;
+  cursor: pointer;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--qs-muted);
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
+  flex-shrink: 0;
+}
+
+.qs-audio__close:hover {
+  background: var(--qs-surface-hover);
+  color: var(--qs-text);
+}
+
+.qs-audio__close svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---- Settings popover ---- */
+/* Position is set inline via JS (position: fixed) so the toast's
+   overflow: hidden can't clip the popover when the verse is short. */
+.qs-popover {
+  all: initial;
+  font-family: "Baloo Bhaijaan 2", system-ui, sans-serif;
+  width: 190px;
+  background: var(--qs-bg-strong);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--qs-border);
+  border-radius: 12px;
+  box-shadow: var(--qs-shadow);
+  padding: 10px;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  color: var(--qs-text);
+  transform-origin: bottom right;
+  animation: qs-pop-in 0.18s var(--qs-easing);
+}
+
+.qs-popover * {
+  box-sizing: border-box;
+}
+
+@keyframes qs-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.qs-popover__label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--qs-muted);
+  margin: 0 4px;
+}
+
+.qs-select {
+  all: unset;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--qs-text);
+  background: var(--qs-surface);
+  border: 1px solid var(--qs-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  width: 100%;
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f1ea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px;
+  padding-right: 28px;
+}
+
+.qs-select option {
+  background: #1a1c24;
+  color: var(--qs-text);
+}
+
+/* Toast feedback (e.g. "Copied!") */
+.qs-feedback {
+  position: absolute;
+  bottom: 48px;
+  left: 50%;
+  transform: translateX(-50%) translateY(10px);
+  background: var(--qs-bg-strong);
+  color: var(--qs-text);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--qs-border);
+  opacity: 0;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.qs-feedback svg {
+  width: 11px;
+  height: 11px;
+}
+
+.qs-feedback.qs-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ---- Responsive ---- */
+@media (max-width: 520px) {
+  .qs-toast,
+  .qs-audio {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    top: 12px;
+  }
+
+  .qs-toast__verse {
+    font-size: 19px;
+  }
+  .qs-toast__surah {
+    max-width: 160px;
+  }
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .qs-toast,
+  .qs-audio,
+  .qs-btn,
+  .qs-audio__play {
+    transition: opacity 0.2s ease !important;
+  }
+  .qs-toast__progress-bar {
+    display: none;
+  }
+}
