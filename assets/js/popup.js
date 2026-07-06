@@ -17,6 +17,9 @@
     city: "Cairo",
     country: "EG",
     calcMethod: 5,
+    azanEnabled: true,
+    notificationsEnabled: true,
+    azanReciter: "makkah",
   };
 
   const RECITERS = [
@@ -49,6 +52,15 @@
     { id: 94, name: "البغوي" },
     { id: 15, name: "الطبري" },
     { id: 90, name: "القرطبي" },
+  ];
+
+  // Adhan recitations — keys must match AZAN_RECITERS in background.js.
+  const AZAN_RECITERS = [
+    ["makkah", "الحرم المكي"],
+    ["madinah", "المدينة المنورة"],
+    ["alafasy", "مشاري العفاسي"],
+    ["egypt", "الأذان المصري"],
+    ["turkey", "الأذان التركي"],
   ];
 
   // ---- Countries & cities (MENA region) ----------------------------------
@@ -390,6 +402,11 @@
   const prayerList = document.getElementById("qs-prayer-list");
   const prayerNext = document.getElementById("qs-prayer-next");
   const prayerHint = document.getElementById("qs-prayer-hint");
+  const notifyToggle = document.getElementById("qs-notify");
+  const azanToggle = document.getElementById("qs-azan");
+  const azanReciterSel = document.getElementById("qs-azan-reciter");
+  const testAzanBtn = document.getElementById("qs-test-azan");
+  const stopAzanBtn = document.getElementById("qs-stop-azan");
 
   // ---- Populate selects ---------------------------------------------------
   RECITERS.forEach((r) => {
@@ -410,6 +427,15 @@
     opt.textContent = t.name;
     tafsirSel.appendChild(opt);
   });
+
+  if (azanReciterSel) {
+    AZAN_RECITERS.forEach(([key, label]) => {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = label;
+      azanReciterSel.appendChild(opt);
+    });
+  }
 
   // Populate country dropdown (with a placeholder first option)
   {
@@ -516,6 +542,10 @@
     translationToggle.checked = !!prefs.showTranslation;
     wordbywordToggle.checked = !!prefs.wordByWord;
     readalongToggle.checked = !!prefs.readAlong;
+    if (notifyToggle)
+      notifyToggle.checked = prefs.notificationsEnabled !== false;
+    if (azanToggle) azanToggle.checked = prefs.azanEnabled !== false;
+    if (azanReciterSel) azanReciterSel.value = prefs.azanReciter || "makkah";
 
     // Country + city dropdowns. Fall back to Egypt/Cairo when nothing
     // useful was previously stored (e.g. existing users upgrading).
@@ -556,6 +586,51 @@
     await setPrefs({ readAlong: readalongToggle.checked });
     flashSaved();
   });
+
+  if (notifyToggle) {
+    notifyToggle.addEventListener("change", async () => {
+      await setPrefs({ notificationsEnabled: notifyToggle.checked });
+      flashSaved();
+    });
+  }
+  if (azanToggle) {
+    azanToggle.addEventListener("change", async () => {
+      await setPrefs({ azanEnabled: azanToggle.checked });
+      if (!azanToggle.checked) {
+        try {
+          chrome.runtime.sendMessage({ type: "qs-stop-azan" });
+        } catch {}
+      }
+      flashSaved();
+    });
+  }
+  if (azanReciterSel) {
+    azanReciterSel.addEventListener("change", async () => {
+      await setPrefs({ azanReciter: azanReciterSel.value });
+      flashSaved();
+    });
+  }
+  if (testAzanBtn) {
+    testAzanBtn.addEventListener("click", () => {
+      try {
+        chrome.runtime.sendMessage({
+          type: "qs-test-prayer",
+          prayerKey: "Dhuhr",
+        });
+        showStatus("جاري تشغيل الأذان…", "ok");
+      } catch (err) {
+        showStatus("تعذّر تشغيل الأذان", "err");
+      }
+    });
+  }
+  if (stopAzanBtn) {
+    stopAzanBtn.addEventListener("click", () => {
+      try {
+        chrome.runtime.sendMessage({ type: "qs-stop-azan" });
+        showStatus("تم الإيقاف", "ok");
+      } catch {}
+    });
+  }
 
   // ---- Prayer times (aladhan.com) -----------------------------------------
   let prayerTimer = null;
@@ -786,20 +861,74 @@
     showNowBtn.addEventListener("click", async () => {
       showNowBtn.disabled = true;
       await clearThrottle();
-      const tab = await queryActiveTab();
-      const isHttps = tab && tab.url && /^https:/i.test(tab.url);
-      if (!tab || !isHttps) {
-        showStatus("افتح صفحة https لعرض الآية", "err");
+      // Ask the background worker to open a fresh tab with a random
+      // Google search query so the content-script surfaces a verse
+      // on top of it. Falls back to opening the new-tab page.
+      try {
+        chrome.runtime.sendMessage(
+          { type: "qs-open-verse-tab" },
+          (response) => {
+            void chrome.runtime.lastError;
+            if (response && response.ok) {
+              window.close();
+            } else {
+              // Fallback: open the extension's own new-tab page.
+              try {
+                chrome.tabs.create({ url: "chrome://newtab" });
+                window.close();
+              } catch {
+                showStatus("تعذّر فتح تبويب جديد", "err");
+              }
+            }
+            showNowBtn.disabled = false;
+          },
+        );
+      } catch {
+        showStatus("تعذّر فتح تبويب جديد", "err");
         showNowBtn.disabled = false;
-        return;
       }
-      const result = await sendShowNow(tab.id);
-      if (result.ok) {
-        window.close();
-      } else {
-        showStatus("حدّث الصفحة لعرض الآية", "err");
-      }
-      showNowBtn.disabled = false;
     });
   }
+
+  // ---- Side panel buttons -------------------------------------------------
+  // Two identical buttons in the popup (quick-actions bar at the top +
+  // secondary button below the "show verse now"). Both call the same
+  // handler and require a user gesture, which the popup click provides.
+  async function openSidePanel() {
+    try {
+      if (!chrome.sidePanel || !chrome.sidePanel.open) {
+        showStatus("يتطلب Chrome 114+", "err");
+        return;
+      }
+      // Prefer the currently focused window so the panel opens beside
+      // the active tab, not on a random one.
+      let winId = null;
+      try {
+        const focused = await chrome.windows.getLastFocused({
+          populate: false,
+        });
+        if (focused) winId = focused.id;
+      } catch {}
+      if (winId == null) {
+        const wins = await chrome.windows.getAll({ populate: false });
+        if (wins && wins[0]) winId = wins[0].id;
+      }
+      if (winId == null) {
+        showStatus("لم يتم العثور على نافذة", "err");
+        return;
+      }
+      await chrome.sidePanel.open({ windowId: winId });
+      window.close();
+    } catch (err) {
+      console.warn("[QS popup] side panel open failed", err);
+      showStatus("تعذّر فتح اللوحة", "err");
+    }
+  }
+
+  const openSidePanelBtn = document.getElementById("qs-open-sidepanel");
+  const openSidePanelTop = document.getElementById("qs-open-sidepanel-top");
+  if (openSidePanelBtn)
+    openSidePanelBtn.addEventListener("click", openSidePanel);
+  if (openSidePanelTop)
+    openSidePanelTop.addEventListener("click", openSidePanel);
 })();

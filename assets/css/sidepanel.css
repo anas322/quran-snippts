@@ -1,0 +1,261 @@
+/* =========================================================
+   Quran Snippets — side panel styles
+   ========================================================= */
+
+@import url("https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Baloo+Bhaijaan+2:wght@400;600;700&display=swap");
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(
+      1000px 500px at 100% 0%,
+      rgba(212, 175, 55, 0.15),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #14161c 0%, #0c0e13 100%);
+  color: #f5f1ea;
+  font-family:
+    "Baloo Bhaijaan 2",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.sp-header {
+  padding: 14px 16px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  margin-bottom: 8px;
+}
+.sp-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: #d4af37;
+}
+.sp-brand svg {
+  width: 18px;
+  height: 18px;
+}
+.sp-hijri {
+  font-size: 12px;
+  color: rgba(245, 241, 234, 0.6);
+  font-family: "Amiri", serif;
+}
+
+.sp-card {
+  margin: 10px 12px;
+  padding: 14px 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.sp-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #d4af37;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.sp-card__title svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- Prayer countdown ---- */
+.sp-prayer__name {
+  font-size: 26px;
+  font-weight: 700;
+  color: #f5f1ea;
+  font-family: "Amiri", serif;
+  line-height: 1.1;
+}
+.sp-prayer__time {
+  margin-top: 2px;
+  font-size: 15px;
+  color: rgba(245, 241, 234, 0.75);
+}
+.sp-prayer__count {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: rgba(212, 175, 55, 0.14);
+  color: #f5e7b0;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-block;
+  border: 1px solid rgba(212, 175, 55, 0.28);
+}
+.sp-prayer__list {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  font-size: 11px;
+}
+.sp-prayer__list-item {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  padding: 6px 4px;
+  text-align: center;
+}
+.sp-prayer__list-item--next {
+  background: rgba(212, 175, 55, 0.18);
+  border-color: rgba(212, 175, 55, 0.4);
+  color: #f5e7b0;
+}
+.sp-prayer__list-name {
+  font-weight: 700;
+  font-family: "Amiri", serif;
+  font-size: 12px;
+}
+.sp-prayer__list-time {
+  color: rgba(245, 241, 234, 0.7);
+  margin-top: 1px;
+}
+
+/* ---- Tasbih ---- */
+.sp-tasbih__phrase {
+  text-align: center;
+  font-family: "Amiri", serif;
+  font-size: 26px;
+  font-weight: 700;
+  color: #f5f1ea;
+  margin-top: 4px;
+}
+.sp-tasbih__sub {
+  text-align: center;
+  font-size: 12px;
+  color: rgba(245, 241, 234, 0.55);
+  margin-bottom: 12px;
+}
+.sp-tasbih__tap {
+  all: unset;
+  display: block;
+  cursor: pointer;
+  width: 160px;
+  margin: 0 auto;
+  transition: transform 0.08s ease;
+}
+.sp-tasbih__tap:active {
+  transform: scale(0.96);
+}
+.sp-tasbih__ring {
+  position: relative;
+  width: 160px;
+  height: 160px;
+  margin: 0 auto;
+}
+.sp-tasbih__ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.sp-tasbih__ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.06);
+  stroke-width: 6;
+}
+.sp-tasbih__ring-fg {
+  fill: none;
+  stroke: url(#gradient) #d4af37;
+  stroke: #d4af37;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 289.03;
+  stroke-dashoffset: 289.03;
+  transition: stroke-dashoffset 0.25s ease;
+}
+.sp-tasbih__count {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44px;
+  font-weight: 700;
+  color: #f5f1ea;
+  font-family: "Amiri", serif;
+}
+.sp-tasbih__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  justify-content: center;
+}
+.sp-btn {
+  all: unset;
+  cursor: pointer;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f5f1ea;
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  background: rgba(212, 175, 55, 0.08);
+  transition:
+    background 0.15s ease,
+    transform 0.12s ease;
+}
+.sp-btn:hover {
+  background: rgba(212, 175, 55, 0.18);
+}
+.sp-btn:active {
+  transform: translateY(1px);
+}
+.sp-btn--ghost {
+  background: transparent;
+}
+.sp-tasbih__today {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 11.5px;
+  color: rgba(245, 241, 234, 0.55);
+}
+
+/* ---- Continue reading ---- */
+.sp-continue__empty {
+  color: rgba(245, 241, 234, 0.55);
+  text-align: center;
+  padding: 12px 0;
+  font-size: 12.5px;
+}
+.sp-continue__ref {
+  font-size: 12px;
+  color: #d4af37;
+  font-weight: 700;
+  margin-bottom: 6px;
+  font-family: "Amiri", serif;
+}
+.sp-continue__text {
+  font-family: "Amiri", serif;
+  font-size: 17px;
+  line-height: 2;
+  color: #f5f1ea;
+  direction: rtl;
+  text-align: right;
+}
+.sp-continue__meta {
+  margin-top: 6px;
+  font-size: 11px;
+  color: rgba(245, 241, 234, 0.5);
+}

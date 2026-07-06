@@ -54,7 +54,11 @@
   border-radius: var(--qs-radius);
   box-shadow: var(--qs-shadow);
   z-index: 2147483647; /* render above everything */
-  overflow: hidden;
+  /* Tooltips (word-by-word meaning, close-button label, etc.) live in
+     ::after pseudo-elements positioned above the toast. Using
+     `overflow: hidden` here clips them, so allow overflow and instead
+     round only the specific children that would otherwise poke out. */
+  overflow: visible;
   transform: translateX(calc(100% + 40px));
   opacity: 0;
   transition:
@@ -225,14 +229,13 @@
     color 0.12s ease;
 }
 
-/* Tooltip for word-by-word: shows transliteration on top, translation below */
-.qs-word[data-tip-en]:hover::after {
-  content: attr(data-tip-tr) "\A" attr(data-tip-en);
-  white-space: pre-line;
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
+/* Word-by-word tooltip. Rendered as a fixed-position DOM node by
+   content-script.js (see `.qs-word-tip`), NOT via a ::after pseudo-
+   element on the word — otherwise the tooltip on words in the first
+   line gets clipped by `.qs-toast__body { overflow-y: auto }`. */
+.qs-word-tip {
+  position: fixed;
+  z-index: 2147483647;
   background: var(--qs-bg-strong);
   color: var(--qs-text);
   font-family:
@@ -247,8 +250,17 @@
   pointer-events: none;
   direction: ltr;
   text-align: center;
-  max-width: 220px;
-  z-index: 10;
+  white-space: pre-line;
+  max-width: 240px;
+  transform: translate(-50%, -100%);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.qs-word-tip.qs-word-tip--visible {
+  opacity: 1;
+}
+.qs-word-tip[hidden] {
+  display: none;
 }
 
 /* ---- Tafsir panel ---- */
@@ -392,6 +404,8 @@
   white-space: nowrap;
   pointer-events: none;
   border: 1px solid var(--qs-border);
+  box-shadow: var(--qs-shadow);
+  z-index: 2147483647;
 }
 
 /* Progress bar (auto-dismiss timer) */
@@ -402,6 +416,11 @@
   right: 0;
   height: 2px;
   background: rgba(255, 255, 255, 0.04);
+  /* Match the toast's rounded bottom corners so the bar doesn't poke
+     out now that the toast uses overflow: visible for tooltips. */
+  border-bottom-left-radius: var(--qs-radius);
+  border-bottom-right-radius: var(--qs-radius);
+  overflow: hidden;
 }
 
 .qs-toast__progress-bar {
@@ -714,5 +733,157 @@
   }
   .qs-toast__progress-bar {
     display: none;
+  }
+}
+
+/* =========================================================
+   Adhan silencer — floating banner shown on the active page
+   when the azan starts, so the user can mute it (e.g. during
+   a meeting) without opening the extension popup.
+   ========================================================= */
+.qs-azan-silencer {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 2147483647;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-14px) scale(0.98);
+  transition:
+    opacity 0.28s var(--qs-easing, ease),
+    transform 0.32s var(--qs-easing, ease);
+  font-family:
+    "Baloo Bhaijaan 2",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Tahoma,
+    sans-serif;
+  direction: rtl;
+}
+.qs-azan-silencer.qs-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.qs-azan-silencer__card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 300px;
+  max-width: 380px;
+  padding: 12px 14px;
+  background: linear-gradient(
+    135deg,
+    rgba(18, 20, 26, 0.96) 0%,
+    rgba(28, 22, 12, 0.96) 100%
+  );
+  color: #f5f1ea;
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  border-radius: 14px;
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.42),
+    0 2px 6px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(10px);
+}
+.qs-azan-silencer__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: rgba(212, 175, 55, 0.18);
+  color: #d4af37;
+}
+.qs-azan-silencer__icon svg {
+  width: 22px;
+  height: 22px;
+}
+.qs-azan-silencer__body {
+  flex: 1;
+  min-width: 0;
+}
+.qs-azan-silencer__title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f5f1ea;
+}
+.qs-azan-silencer__sub {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: rgba(245, 241, 234, 0.7);
+}
+.qs-azan-silencer__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.qs-azan-silencer__mute {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #d4af37 0%, #b8862a 100%);
+  color: #1a1208;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.18s ease;
+}
+.qs-azan-silencer__mute:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(212, 175, 55, 0.35);
+}
+.qs-azan-silencer__mute:active {
+  transform: translateY(0);
+}
+.qs-azan-silencer__mute svg {
+  width: 14px;
+  height: 14px;
+}
+.qs-azan-silencer__close {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: rgba(245, 241, 234, 0.65);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.qs-azan-silencer__close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f1ea;
+}
+
+@media (max-width: 480px) {
+  .qs-azan-silencer {
+    top: 10px;
+    right: 10px;
+    left: 10px;
+  }
+  .qs-azan-silencer__card {
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qs-azan-silencer {
+    transition: opacity 0.2s ease !important;
+    transform: none !important;
   }
 }

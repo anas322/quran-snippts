@@ -1,0 +1,521 @@
+/* =========================================================
+ * Quran Snippets — background service worker
+ * Schedules chrome.alarms for the 5 daily prayers, then on
+ * each alarm shows a browser notification and plays the
+ * adhan (azan) via an offscreen document (MV3 requirement).
+ * ========================================================= */
+
+const STORAGE_KEY = "qs_prefs";
+const PRAYER_KEYS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+const PRAYER_NAMES_AR = {
+  Fajr: "الفجر",
+  Dhuhr: "الظهر",
+  Asr: "العصر",
+  Maghrib: "المغرب",
+  Isha: "العشاء",
+};
+
+const DEFAULT_PREFS = {
+  city: "Cairo",
+  country: "EG",
+  calcMethod: 5,
+  azanEnabled: true,
+  notificationsEnabled: true,
+  azanReciter: "makkah",
+};
+
+const OFFSCREEN_PATH = "offscreen.html";
+
+// Available adhan recitations. Each entry has a normal URL and an
+// optional Fajr-specific URL (with "الصلاة خير من النوم").
+const AZAN_RECITERS = {
+  makkah: {
+    name: "الحرم المكي",
+    url: "https://www.islamcan.com/audio/adhan/azan2.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  madinah: {
+    name: "المدينة المنورة",
+    url: "https://www.islamcan.com/audio/adhan/azan4.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  alafasy: {
+    name: "مشاري العفاسي",
+    url: "https://www.islamcan.com/audio/adhan/azan1.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  egypt: {
+    name: "الأذان المصري",
+    url: "https://www.islamcan.com/audio/adhan/azan6.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  turkey: {
+    name: "الأذان التركي",
+    url: "https://www.islamcan.com/audio/adhan/azan5.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+};
+
+// Google search queries used when the popup opens a fresh tab so the
+// content-script can surface a verse on top of the search page.
+const VERSE_TAB_QUERIES = [
+  "ذكر الله",
+  "أذكار الصباح والمساء",
+  "quran translation",
+  "islamic reminders",
+  "hadith of the day",
+  "الرحمة في القرآن",
+  "الصبر في الإسلام",
+  "peaceful verses quran",
+  "دعاء اليوم",
+];
+
+// ---- Preferences --------------------------------------------------------
+function getPrefs() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get([STORAGE_KEY], (data) =>
+      resolve({ ...DEFAULT_PREFS, ...(data[STORAGE_KEY] || {}) }),
+    );
+  });
+}
+
+// ---- Prayer time helpers ------------------------------------------------
+async function fetchPrayerTimes(city, country, method) {
+  const params = new URLSearchParams({
+    city,
+    country,
+    method: String(method || 5),
+  });
+  const res = await fetch(
+    `https://api.aladhan.com/v1/timingsByCity?${params.toString()}`,
+  );
+  if (!res.ok) throw new Error("aladhan " + res.status);
+  const json = await res.json();
+  return json && json.data && json.data.timings;
+}
+
+function timeToDateToday(hhmm) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || "");
+  if (!m) return null;
+  const d = new Date();
+  d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  return d;
+}
+
+// ---- Alarm scheduling ---------------------------------------------------
+async function schedulePrayers() {
+  try {
+    // Clear only our own alarms so we can reschedule cleanly.
+    const existing = await chrome.alarms.getAll();
+    await Promise.all(
+      existing
+        .filter((a) => a.name.startsWith("qs-"))
+        .map((a) => chrome.alarms.clear(a.name)),
+    );
+
+    const prefs = await getPrefs();
+    if (!prefs.city || !prefs.country) {
+      // Still reschedule tomorrow so we retry if the user configures later.
+      scheduleDailyReschedule();
+      return;
+    }
+
+    let timings;
+    try {
+      timings = await fetchPrayerTimes(
+        prefs.city,
+        prefs.country,
+        prefs.calcMethod || 5,
+      );
+    } catch (err) {
+      console.warn("[QS bg] prayer fetch failed, will retry", err);
+      chrome.alarms.create("qs-reschedule-retry", { delayInMinutes: 30 });
+      scheduleDailyReschedule();
+      return;
+    }
+    if (!timings) {
+      scheduleDailyReschedule();
+      return;
+    }
+
+    const now = Date.now();
+    for (const key of PRAYER_KEYS) {
+      const when = timeToDateToday(timings[key]);
+      if (!when) continue;
+      // Skip prayers that already passed today; tomorrow's reschedule
+      // will pick them up.
+      if (when.getTime() <= now + 5 * 1000) continue;
+      chrome.alarms.create(`qs-prayer-${key}`, { when: when.getTime() });
+    }
+    scheduleDailyReschedule();
+  } catch (err) {
+    console.warn("[QS bg] schedulePrayers failed", err);
+  }
+}
+
+function scheduleDailyReschedule() {
+  // 00:05 tomorrow, local time.
+  const t = new Date();
+  t.setDate(t.getDate() + 1);
+  t.setHours(0, 5, 0, 0);
+  chrome.alarms.create("qs-reschedule-daily", { when: t.getTime() });
+}
+
+// ---- Firing a prayer ----------------------------------------------------
+async function firePrayer(prayerKey) {
+  const prefs = await getPrefs();
+  const arName = PRAYER_NAMES_AR[prayerKey] || prayerKey;
+
+  if (prefs.notificationsEnabled !== false) {
+    try {
+      const notifId = `qs-prayer-${prayerKey}-${Date.now()}`;
+      chrome.notifications.create(notifId, {
+        type: "basic",
+        iconUrl: chrome.runtime.getURL("assets/images/icons/quran-128.png"),
+        title: `حان الآن موعد صلاة ${arName}`,
+        message:
+          prayerKey === "Fajr"
+            ? "الصلاة خير من النوم — Quran Snippets"
+            : "حيّ على الصلاة، حيّ على الفلاح — Quran Snippets",
+        priority: 2,
+        requireInteraction: true,
+        silent: true, // Chrome's notification chime is silenced; we play the adhan ourselves.
+      });
+    } catch (err) {
+      console.warn("[QS bg] notification failed", err);
+    }
+  }
+
+  if (prefs.azanEnabled !== false) {
+    try {
+      await playAzan(prayerKey, prefs);
+    } catch (err) {
+      console.warn("[QS bg] azan playback failed", err);
+    }
+    // Show in-page silence banner on the currently active tab.
+    notifyActiveTab({ type: "qs-azan-started", prayerKey, prayerName: arName });
+  }
+}
+
+// ---- Notify the current active tab (for the in-page silencer) ----------
+async function notifyActiveTab(payload) {
+  try {
+    const tabs = await chrome.tabs.query({
+      active: true,
+      lastFocusedWindow: true,
+    });
+    const tab = tabs && tabs[0];
+    if (!tab || !tab.id) return;
+    // Only https pages have our content-script.
+    if (!tab.url || !/^https:/i.test(tab.url)) return;
+    chrome.tabs.sendMessage(tab.id, payload, () => {
+      // Swallow "no receiver" errors – content script may not have loaded yet.
+      void chrome.runtime.lastError;
+    });
+  } catch (err) {
+    console.warn("[QS bg] notifyActiveTab failed", err);
+  }
+}
+
+async function notifyAllTabs(payload) {
+  try {
+    const tabs = await chrome.tabs.query({ url: "https://*/*" });
+    for (const tab of tabs) {
+      if (!tab.id) continue;
+      chrome.tabs.sendMessage(tab.id, payload, () => {
+        void chrome.runtime.lastError;
+      });
+    }
+  } catch (err) {
+    console.warn("[QS bg] notifyAllTabs failed", err);
+  }
+}
+
+// ---- Offscreen document (for audio) -------------------------------------
+async function hasOffscreenDocument() {
+  try {
+    if (chrome.runtime.getContexts) {
+      const contexts = await chrome.runtime.getContexts({
+        contextTypes: ["OFFSCREEN_DOCUMENT"],
+      });
+      return Array.isArray(contexts) && contexts.length > 0;
+    }
+  } catch {}
+  // Fallback for older Chrome: use clients API.
+  try {
+    const url = chrome.runtime.getURL(OFFSCREEN_PATH);
+    const matched = await self.clients.matchAll();
+    return matched.some((c) => c.url === url);
+  } catch {
+    return false;
+  }
+}
+
+async function ensureOffscreen() {
+  if (await hasOffscreenDocument()) return;
+  // Prepare a promise that resolves as soon as offscreen.js sends its
+  // "qs-offscreen-ready" ping, so we don't race the first play call.
+  const ready = new Promise((resolve) => {
+    const done = (msg) => {
+      if (msg && msg.type === "qs-offscreen-ready") {
+        chrome.runtime.onMessage.removeListener(done);
+        resolve();
+      }
+    };
+    chrome.runtime.onMessage.addListener(done);
+    // Safety timeout so we don't hang forever if the ping is missed.
+    setTimeout(() => {
+      chrome.runtime.onMessage.removeListener(done);
+      resolve();
+    }, 1500);
+  });
+  try {
+    await chrome.offscreen.createDocument({
+      url: OFFSCREEN_PATH,
+      reasons: ["AUDIO_PLAYBACK"],
+      justification: "Play the adhan (call to prayer) at prayer times.",
+    });
+  } catch (err) {
+    // Race: another handler may have just created it.
+    if (!/Only a single offscreen/i.test(String(err))) {
+      throw err;
+    }
+  }
+  await ready;
+}
+
+async function playAzan(prayerKey, prefs) {
+  await ensureOffscreen();
+  const p = prefs || (await getPrefs());
+  const reciter = AZAN_RECITERS[p.azanReciter] || AZAN_RECITERS.makkah;
+  const url = prayerKey === "Fajr" && reciter.fajr ? reciter.fajr : reciter.url;
+  console.info(
+    "[QS bg] azan →",
+    prayerKey,
+    "reciter=",
+    p.azanReciter,
+    "url=",
+    url,
+  );
+  chrome.runtime.sendMessage(
+    { target: "offscreen", type: "qs-play-azan", url, prayerKey },
+    () => {
+      // Swallow "receiving end does not exist" — offscreen may still be booting.
+      void chrome.runtime.lastError;
+    },
+  );
+}
+
+async function stopAzan() {
+  // Always tell any active tab to hide its silence banner.
+  notifyAllTabs({ type: "qs-azan-stopped" });
+  if (!(await hasOffscreenDocument())) return;
+  chrome.runtime.sendMessage({ target: "offscreen", type: "qs-stop-azan" });
+}
+
+// ---- Open a fresh tab so the content-script can inject a verse ---------
+async function openVerseTab() {
+  try {
+    // Clear throttle so the toast is guaranteed to appear.
+    await new Promise((r) => chrome.storage.local.remove(["qs_last_shown"], r));
+    const q =
+      VERSE_TAB_QUERIES[Math.floor(Math.random() * VERSE_TAB_QUERIES.length)];
+    const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+    const tab = await chrome.tabs.create({ url, active: true });
+    if (!tab || !tab.id) return;
+    // As a safety net, also send the "show now" message once the tab
+    // finishes loading, in case the content-script skips its auto-fire.
+    const tabId = tab.id;
+    const listener = (updatedTabId, info) => {
+      if (updatedTabId !== tabId) return;
+      if (info.status !== "complete") return;
+      chrome.tabs.onUpdated.removeListener(listener);
+      setTimeout(() => {
+        chrome.tabs.sendMessage(tabId, { type: "qs-show-now" }, () => {
+          void chrome.runtime.lastError;
+        });
+      }, 400);
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+  } catch (err) {
+    console.warn("[QS bg] openVerseTab failed", err);
+  }
+}
+
+// ---- Event wiring -------------------------------------------------------
+chrome.runtime.onInstalled.addListener(() => {
+  schedulePrayers();
+  seedOfflineVerses().catch((err) =>
+    console.warn("[QS bg] offline seed failed", err),
+  );
+  configureSidePanel();
+});
+chrome.runtime.onStartup.addListener(() => {
+  schedulePrayers();
+  seedOfflineVerses().catch(() => {});
+  configureSidePanel();
+});
+
+// ---- Side panel --------------------------------------------------------
+function configureSidePanel() {
+  try {
+    if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
+      chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+    }
+  } catch (err) {
+    console.warn("[QS bg] sidePanel setup failed", err);
+  }
+}
+
+async function openSidePanel(sender) {
+  try {
+    if (!chrome.sidePanel || !chrome.sidePanel.open) return false;
+    // chrome.sidePanel.open requires a user gesture. Popup/newtab clicks
+    // count. We prefer windowId when we have it.
+    if (sender && sender.tab && sender.tab.windowId != null) {
+      await chrome.sidePanel.open({ windowId: sender.tab.windowId });
+      return true;
+    }
+    const [win] = await chrome.windows.getAll({ populate: false });
+    if (win) {
+      await chrome.sidePanel.open({ windowId: win.id });
+      return true;
+    }
+  } catch (err) {
+    console.warn("[QS bg] openSidePanel failed", err);
+  }
+  return false;
+}
+
+// ---- Offline verse cache -----------------------------------------------
+const OFFLINE_CACHE_KEY = "qs_offline_verses";
+const OFFLINE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // refresh once a month
+
+async function seedOfflineVerses() {
+  try {
+    const existing = await new Promise((resolve) =>
+      chrome.storage.local.get([OFFLINE_CACHE_KEY], (data) =>
+        resolve(data[OFFLINE_CACHE_KEY]),
+      ),
+    );
+    const fresh =
+      existing &&
+      existing.storedAt &&
+      Date.now() - existing.storedAt < OFFLINE_TTL_MS &&
+      Array.isArray(existing.verses) &&
+      existing.verses.length > 0;
+    if (fresh) return;
+
+    // Import the key list without ES modules (service worker friendly).
+    importScripts(chrome.runtime.getURL("assets/js/data/offline-verses.js"));
+    const keys = self.QS_OFFLINE_VERSE_KEYS || [];
+    if (!keys.length) return;
+
+    const verses = [];
+    // Fetch sequentially to be gentle on the API + avoid rate limits.
+    for (const key of keys) {
+      try {
+        const url =
+          `https://api.quran.com/api/v4/verses/by_key/${key}` +
+          `?language=en&translations=20&fields=text_uthmani,chapter_id`;
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (data && data.verse) verses.push(data.verse);
+      } catch {
+        /* keep going */
+      }
+    }
+    if (verses.length) {
+      chrome.storage.local.set({
+        [OFFLINE_CACHE_KEY]: { storedAt: Date.now(), verses },
+      });
+      console.info("[QS bg] cached", verses.length, "offline verses");
+    }
+  } catch (err) {
+    console.warn("[QS bg] seedOfflineVerses error", err);
+  }
+}
+
+async function pickOfflineVerse() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get([OFFLINE_CACHE_KEY], (data) => {
+      const entry = data[OFFLINE_CACHE_KEY];
+      if (!entry || !Array.isArray(entry.verses) || !entry.verses.length) {
+        resolve(null);
+        return;
+      }
+      const v = entry.verses[Math.floor(Math.random() * entry.verses.length)];
+      resolve(v);
+    });
+  });
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (!alarm || !alarm.name) return;
+  if (
+    alarm.name === "qs-reschedule-daily" ||
+    alarm.name === "qs-reschedule-retry"
+  ) {
+    schedulePrayers();
+    return;
+  }
+  const match = /^qs-prayer-(Fajr|Dhuhr|Asr|Maghrib|Isha)$/.exec(alarm.name);
+  if (match) {
+    firePrayer(match[1]);
+  }
+});
+
+// Re-schedule when the user changes city / country / method.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes[STORAGE_KEY]) return;
+  const oldV = changes[STORAGE_KEY].oldValue || {};
+  const newV = changes[STORAGE_KEY].newValue || {};
+  if (
+    oldV.city !== newV.city ||
+    oldV.country !== newV.country ||
+    oldV.calcMethod !== newV.calcMethod
+  ) {
+    schedulePrayers();
+  }
+});
+
+// Popup-triggered actions.
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || typeof msg !== "object") return;
+  if (msg.type === "qs-reschedule-prayers") {
+    schedulePrayers().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  if (msg.type === "qs-test-prayer") {
+    firePrayer(msg.prayerKey || "Dhuhr").then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  if (msg.type === "qs-stop-azan") {
+    stopAzan().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  if (msg.type === "qs-open-verse-tab") {
+    openVerseTab().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  if (msg.type === "qs-open-side-panel") {
+    openSidePanel(_sender).then((ok) => sendResponse({ ok }));
+    return true;
+  }
+  if (msg.type === "qs-get-offline-verse") {
+    pickOfflineVerse().then((verse) => sendResponse({ ok: !!verse, verse }));
+    return true;
+  }
+});
+
+// Clicking / dismissing the notification stops the azan.
+chrome.notifications.onClicked.addListener((notifId) => {
+  if (notifId.startsWith("qs-prayer-")) {
+    stopAzan();
+    chrome.notifications.clear(notifId);
+  }
+});
+chrome.notifications.onClosed.addListener((notifId) => {
+  if (notifId.startsWith("qs-prayer-")) stopAzan();
+});

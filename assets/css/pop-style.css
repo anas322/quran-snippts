@@ -275,6 +275,29 @@ body::before {
   flex-shrink: 0;
 }
 
+.pop-prayer__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pop-prayer__actions .pop-action {
+  margin-top: 0;
+}
+.pop-action--sm {
+  flex: 1;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+.pop-action--ghost {
+  background: transparent;
+  color: rgba(245, 241, 234, 0.9);
+  border: 1px solid rgba(212, 175, 55, 0.5);
+}
+.pop-action--ghost:hover {
+  box-shadow: none;
+  background: rgba(212, 175, 55, 0.08);
+}
+
 .pop-footer {
   display: flex;
   justify-content: center;
@@ -451,4 +474,45 @@ body::before {
   font-size: 11px;
   color: rgba(245, 241, 234, 0.5);
   text-align: center;
+}
+
+/* ===== Quick-action bar (top of popup) ===== */
+.pop-quick {
+  display: flex;
+  gap: 8px;
+  padding: 0 4px;
+  margin: 8px 0 6px;
+}
+.pop-quick__btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.18), rgba(212, 175, 55, 0.05));
+  color: #f5e7b0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.15s ease,
+    box-shadow 0.2s ease;
+}
+.pop-quick__btn:hover {
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.32), rgba(212, 175, 55, 0.12));
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(212, 175, 55, 0.25);
+}
+.pop-quick__btn:active {
+  transform: translateY(0);
+}
+.pop-quick__btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }

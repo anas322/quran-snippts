@@ -3,18 +3,41 @@
 
   "name": "Quran Snippets",
   "description": "صدقة جارية لام صديقي محمد هدهود رحمة الله عليها",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "icons": {
     "16": "/assets/images/icons/quran-16.png",
     "48": "/assets/images/icons/quran-48.png",
     "128": "/assets/images/icons/quran-128.png"
   },
 
-  "permissions": ["storage", "activeTab"],
+  "permissions": [
+    "storage",
+    "activeTab",
+    "alarms",
+    "notifications",
+    "offscreen",
+    "sidePanel"
+  ],
+
+  "host_permissions": [
+    "https://api.aladhan.com/*",
+    "https://api.quran.com/*",
+    "https://audio.qurancdn.com/*",
+    "https://www.islamcan.com/*",
+    "https://cdn.islamic.network/*"
+  ],
+
+  "background": {
+    "service_worker": "/assets/js/background.js"
+  },
 
   "action": {
     "default_title": "Quran Snippets",
     "default_popup": "popup.html"
+  },
+
+  "side_panel": {
+    "default_path": "sidepanel.html"
   },
 
   "options_ui": {
@@ -32,6 +55,22 @@
       "css": ["/assets/css/style.css"],
       "run_at": "document_idle",
       "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "offscreen.html",
+        "sidepanel.html",
+        "tasbih.html",
+        "assets/js/offscreen.js",
+        "assets/js/sidepanel.js",
+        "assets/js/tasbih.js",
+        "assets/js/data/duas.js",
+        "assets/js/data/offline-verses.js",
+        "assets/images/icons/*"
+      ],
+      "matches": ["<all_urls>"]
     }
   ]
 }

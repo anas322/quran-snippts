@@ -1,21 +1,38 @@
 /* =========================================================
- * Quran Snippets — new-tab page
- * Shows verse-of-the-page, prayer-time strip, audio playback.
+ * Quran Snippets — new-tab page (performance-first rewrite)
+ * All features kept:
+ *   ✓ random / themed verse from api.quran.com
+ *   ✓ Arabic word-by-word (CSS ::after tooltip)
+ *   ✓ English translation
+ *   ✓ audio recitation with read-along highlight
+ *   ✓ tafsir panel (fetched on demand)
+ *   ✓ Hijri + Gregorian dates
+ *   ✓ streak tracker
+ *   ✓ prayer countdown strip
+ *   ✓ share as PNG
+ *   ✓ weekly report modal
+ *   ✓ Friday / Ramadan banner
+ *   ✓ dua-of-the-moment card
+ *   ✓ background theme (CSS variable swap — free)
+ *   ✓ offline fallback via background worker
+ * Removed:
+ *   ✗ animated floating orbs, atmosphere layer
+ *   ✗ backdrop-filter blurs
+ *   ✗ theme-swatch panel with heavy hover shadows
  * ========================================================= */
 
 (function () {
   "use strict";
 
   const API_BASE = "https://api.quran.com/api/v4";
-  const TRANSLATION_ID = 20;
   const AUDIO_BASE = "https://audio.qurancdn.com";
+  const TRANSLATION_ID = 20; // Sahih International (EN)
 
   const STORAGE_KEY = "qs_prefs";
   const STREAK_KEY = "qs_streak";
   const HISTORY_KEY = "qs_history";
   const BG_THEME_KEY = "qs_bg_theme";
-
-  let _shareVerseData = null;
+  const LAST_VERSE_KEY = "qs_last_verse";
 
   const DEFAULT_PREFS = {
     reciterId: 7,
@@ -26,9 +43,29 @@
     city: "Cairo",
     country: "EG",
     calcMethod: 5,
+    tafsirId: 16,
   };
 
-  // ---- Theme verse pool (mirrors content-script.js) ----------------------
+  const TAFSIR_LABELS = {
+    16: "الميسر",
+    91: "السعدي",
+    14: "ابن كثير",
+    93: "الوسيط (طنطاوي)",
+    94: "البغوي",
+    15: "الطبري",
+    90: "القرطبي",
+  };
+
+  const PRAYER_NAMES_AR = {
+    Fajr: "الفجر",
+    Sunrise: "الشروق",
+    Dhuhr: "الظهر",
+    Asr: "العصر",
+    Maghrib: "المغرب",
+    Isha: "العشاء",
+  };
+  const PRAYER_KEYS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+
   const THEMES = {
     all: { keys: null },
     mercy: {
@@ -342,49 +379,38 @@
     "الناس",
   ];
 
-  const PRAYER_NAMES_AR = {
-    Fajr: "الفجر",
-    Sunrise: "الشروق",
-    Dhuhr: "الظهر",
-    Asr: "العصر",
-    Maghrib: "المغرب",
-    Isha: "العشاء",
-  };
-  const PRAYER_KEYS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+  const toAr = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
+  const $ = (id) => document.getElementById(id);
 
-  function toArabicDigits(n) {
-    return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
+  let shareData = null;
+
+  // ---- Storage helpers ---------------------------------------------------
+  function getPrefs() {
+    return new Promise((resolve) => {
+      if (chrome?.storage?.local) {
+        chrome.storage.local.get([STORAGE_KEY], (data) =>
+          resolve({ ...DEFAULT_PREFS, ...(data[STORAGE_KEY] || {}) }),
+        );
+      } else resolve({ ...DEFAULT_PREFS });
+    });
   }
 
-  function verseQueryParams() {
+  // ---- Verse fetch -------------------------------------------------------
+  function verseQuery() {
     return (
-      "?language=en" +
-      "&words=true" +
+      "?language=en&words=true" +
       "&word_fields=text_uthmani,transliteration,translation" +
       `&translations=${TRANSLATION_ID}` +
       "&fields=text_uthmani,chapter_id"
     );
   }
-
-  function getPrefs() {
-    return new Promise((resolve) => {
-      if (chrome && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get([STORAGE_KEY], (data) => {
-          resolve({ ...DEFAULT_PREFS, ...(data[STORAGE_KEY] || {}) });
-        });
-      } else {
-        resolve({ ...DEFAULT_PREFS });
-      }
-    });
-  }
-
   function pickVerseUrl(theme) {
     const t = THEMES[theme] || THEMES.all;
     if (!t.keys || !t.keys.length) {
-      return `${API_BASE}/verses/random${verseQueryParams()}`;
+      return `${API_BASE}/verses/random${verseQuery()}`;
     }
     const key = t.keys[Math.floor(Math.random() * t.keys.length)];
-    return `${API_BASE}/verses/by_key/${key}${verseQueryParams()}`;
+    return `${API_BASE}/verses/by_key/${key}${verseQuery()}`;
   }
 
   async function fetchAudio(reciterId, verseKey) {
@@ -394,20 +420,33 @@
       );
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
-      const file = data.audio_files && data.audio_files[0];
-      if (file && file.url) {
+      const file = data.audio_files?.[0];
+      if (file?.url) {
         return {
           url: `${AUDIO_BASE}/${file.url}`,
           segments: Array.isArray(file.segments) ? file.segments : [],
         };
       }
     } catch (err) {
-      console.warn("[Quran Snippets newtab] audio fetch failed", err);
+      console.warn("[QS newtab] audio fetch failed", err);
     }
     return { url: null, segments: [] };
   }
 
-  // ---- DOM construction ---------------------------------------------------
+  function requestOfflineVerse() {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ type: "qs-get-offline-verse" }, (resp) => {
+          void chrome.runtime.lastError;
+          resolve(resp?.verse || null);
+        });
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  // ---- Render helpers ----------------------------------------------------
   function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -419,9 +458,7 @@
         node.setAttribute(k, v === true ? "" : String(v));
       }
     }
-    for (const c of [].concat(children)) {
-      if (c) node.appendChild(c);
-    }
+    for (const c of [].concat(children)) if (c) node.appendChild(c);
     return node;
   }
 
@@ -438,47 +475,48 @@
       month: "long",
       day: "numeric",
     });
-    const gEl = document.getElementById("nt-date-gregorian");
-    const hEl = document.getElementById("nt-date-hijri");
-    if (gEl) gEl.textContent = gregFmt.format(now);
-    if (hEl) {
+    const g = $("nt-date-gregorian");
+    const h = $("nt-date-hijri");
+    if (g) g.textContent = gregFmt.format(now);
+    if (h) {
       try {
-        hEl.textContent = hijriFmt.format(now);
+        h.textContent = hijriFmt.format(now);
       } catch {
-        hEl.textContent = "";
+        h.textContent = "";
       }
     }
   }
 
-  function renderVerse(targetCard, verse, prefs) {
+  // ---- Verse card render -------------------------------------------------
+  function renderVerse(target, verse, prefs) {
     const verseKey = verse.verse_key;
     const chapterId = verse.chapter_id || Number(verseKey.split(":")[0]);
     const ayahNumber = verse.verse_number || Number(verseKey.split(":")[1]);
     const surahName = SURAHS[chapterId - 1] || "";
-    const translationText =
-      verse.translations && verse.translations[0]
-        ? (verse.translations[0].text || "").replace(/<[^>]+>/g, "").trim()
-        : "";
+    const translationText = verse.translations?.[0]
+      ? (verse.translations[0].text || "").replace(/<[^>]+>/g, "").trim()
+      : "";
     const words = Array.isArray(verse.words)
       ? [...verse.words].sort((a, b) => (a.position || 0) - (b.position || 0))
       : [];
-
     const wordMap = new Map();
 
+    // Reference badge
     const ref = el("div", { class: "nt__ref" }, [
       el("div", {
         class: "nt__ref-badge",
-        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+        html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
       }),
       el("div", { class: "nt__ref-text" }, [
-        el("div", { class: "nt__surah", text: `سورة ${surahName}` }),
-        el("div", {
+        el("span", { class: "nt__surah", text: `سورة ${surahName}` }),
+        el("span", {
           class: "nt__ayah",
-          html: `الآية <b>${toArabicDigits(ayahNumber)}</b>`,
+          html: `الآية <b>${toAr(ayahNumber)}</b>`,
         }),
       ]),
     ]);
 
+    // Verse text
     let verseEl;
     if (prefs.wordByWord && words.length) {
       verseEl = el("p", { class: "nt__verse", dir: "rtl", lang: "ar" });
@@ -491,9 +529,8 @@
           text,
         });
         if (isWord) {
-          if (w.translation && w.translation.text)
-            span.dataset.tipEn = w.translation.text;
-          if (w.transliteration && w.transliteration.text)
+          if (w.translation?.text) span.dataset.tipEn = w.translation.text;
+          if (w.transliteration?.text)
             span.dataset.tipTr = w.transliteration.text;
           wordMap.set(w.position || idx + 1, span);
         }
@@ -510,63 +547,222 @@
       });
     }
 
-    const translationEl =
-      translationText && prefs.showTranslation
-        ? el("p", {
-            class: "nt__translation",
-            text: translationText,
-            dir: "ltr",
-            lang: "en",
-          })
-        : null;
+    // Translation — hidden by default; a toggle button reveals it.
+    const transEl = translationText
+      ? el("p", {
+          class: "nt__translation",
+          text: translationText,
+          dir: "ltr",
+          lang: "en",
+          hidden: true,
+        })
+      : null;
 
+    // Play button — opens the custom mini-player.
     const playBtn = el("button", {
       class: "nt__play",
       type: "button",
-      html: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.14v13.72c0 .79.87 1.27 1.54.84l10.54-6.86a1 1 0 0 0 0-1.68L8.54 4.3A1 1 0 0 0 7 5.14z"/></svg><span>استماع</span>`,
+      html: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.14v13.72c0 .79.87 1.27 1.54.84l10.54-6.86a1 1 0 0 0 0-1.68L8.54 4.3A1 1 0 0 0 7 5.14z"/></svg><span>استماع</span>',
     });
 
-    const audioBox = el("div", { class: "nt__audio" });
+    // Translation toggle button (only if we actually have a translation).
+    const transBtn = translationText
+      ? el("button", {
+          class: "nt__trans-btn",
+          type: "button",
+          html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span>الترجمة</span>',
+        })
+      : null;
+
+    // Tafsir button
+    const tafsirBtn = el("button", {
+      class: "nt__tafsir-btn",
+      type: "button",
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg><span>التفسير</span>',
+    });
+
+    // ---- Custom audio player -------------------------------------------
+    // Hidden <audio> drives playback; the visual controls below are ours.
     const audioEl = document.createElement("audio");
-    audioEl.controls = true;
     audioEl.preload = "auto";
-    audioBox.appendChild(audioEl);
 
-    const actions = el("div", { class: "nt__actions" }, [playBtn, audioBox]);
+    const PLAY_SVG =
+      '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.14v13.72c0 .79.87 1.27 1.54.84l10.54-6.86a1 1 0 0 0 0-1.68L8.54 4.3A1 1 0 0 0 7 5.14z"/></svg>';
+    const PAUSE_SVG =
+      '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
 
-    targetCard.innerHTML = "";
-    // Store data for share feature & track view
-    _shareVerseData = {
+    const playPauseBtn = el("button", {
+      class: "nt__player-btn",
+      type: "button",
+      "aria-label": "تشغيل / إيقاف",
+      html: PLAY_SVG,
+    });
+    const trackBar = el(
+      "div",
+      {
+        class: "nt__player-track",
+        role: "slider",
+        "aria-label": "الشريط الزمني",
+      },
+      [el("div", { class: "nt__player-fill" })],
+    );
+    const timeLabel = el("div", {
+      class: "nt__player-time",
+      text: "٠:٠٠ / ٠:٠٠",
+    });
+    const closeBtn = el("button", {
+      class: "nt__player-close",
+      type: "button",
+      "aria-label": "إغلاق المشغّل",
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    });
+    const player = el("div", { class: "nt__player", hidden: true }, [
+      playPauseBtn,
+      trackBar,
+      timeLabel,
+      closeBtn,
+    ]);
+    // The hidden <audio> element goes at the end of the player container
+    // (it renders nothing since controls=false).
+    player.appendChild(audioEl);
+
+    // Actions row (buttons only — player is on its own line below).
+    const actionsChildren = [playBtn];
+    if (transBtn) actionsChildren.push(transBtn);
+    actionsChildren.push(tafsirBtn);
+    const actions = el("div", { class: "nt__actions" }, actionsChildren);
+
+    // Tafsir panel (hidden until requested)
+    const tafsirId = prefs.tafsirId || DEFAULT_PREFS.tafsirId;
+    const tafsirPanel = el("div", { class: "nt__tafsir", hidden: true }, [
+      el("div", {
+        class: "nt__tafsir-source",
+        text: `التفسير — ${TAFSIR_LABELS[tafsirId] || "تفسير"}`,
+      }),
+      el("p", { class: "nt__tafsir-text", text: "جاري تحميل التفسير…" }),
+    ]);
+
+    // Assemble
+    target.innerHTML = "";
+    target.appendChild(ref);
+    target.appendChild(verseEl);
+    if (transEl) target.appendChild(transEl);
+    target.appendChild(actions);
+    target.appendChild(player);
+    target.appendChild(tafsirPanel);
+
+    // Store data for share + history + last-verse
+    shareData = {
       verseText: verse.text_uthmani,
       surahName,
       ayahNum: ayahNumber,
       translationText,
     };
     trackVerseView(verseKey, surahName, ayahNumber, prefs.theme || "all");
-    targetCard.appendChild(ref);
-    targetCard.appendChild(verseEl);
-    if (translationEl) targetCard.appendChild(translationEl);
-    targetCard.appendChild(actions);
+    recordLastVerse(verse, surahName, ayahNumber);
 
-    // ---- Listen handler ---------------------------------------------------
+    // ---- Translation toggle
+    if (transBtn && transEl) {
+      transBtn.addEventListener("click", () => {
+        const show = transEl.hidden;
+        transEl.hidden = !show;
+        transBtn.classList.toggle("nt__trans-btn--active", show);
+      });
+    }
+
+    // ---- Tafsir toggle
+    let tafsirLoaded = false;
+    let tafsirLoading = false;
+    tafsirBtn.addEventListener("click", async () => {
+      const show = tafsirPanel.hidden;
+      tafsirPanel.hidden = !show;
+      tafsirBtn.classList.toggle("nt__tafsir-btn--active", show);
+      if (!show || tafsirLoaded || tafsirLoading) return;
+      tafsirLoading = true;
+      const textEl = tafsirPanel.querySelector(".nt__tafsir-text");
+      try {
+        const res = await fetch(
+          `${API_BASE}/tafsirs/${tafsirId}/by_ayah/${verseKey}`,
+        );
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.json();
+        const raw = data?.tafsir?.text || "";
+        const clean = raw
+          .replace(/<[^>]+>/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        textEl.textContent = clean || "لا يتوفر تفسير لهذه الآية.";
+        tafsirLoaded = true;
+      } catch (err) {
+        console.warn("[QS newtab] tafsir fetch failed", err);
+        textEl.textContent = "تعذّر تحميل التفسير — حاول لاحقًا.";
+      } finally {
+        tafsirLoading = false;
+      }
+    });
+
+    // ---- Audio + read-along
     let segments = [];
     let activeWord = null;
+    let audioLoaded = false;
+
+    function fmtTime(secs) {
+      if (!isFinite(secs) || secs < 0) secs = 0;
+      const m = Math.floor(secs / 60);
+      const s = Math.floor(secs % 60);
+      return toAr(m) + ":" + toAr(String(s).padStart(2, "0"));
+    }
+    function updateTimeLabel() {
+      const cur = fmtTime(audioEl.currentTime);
+      const dur = isFinite(audioEl.duration)
+        ? fmtTime(audioEl.duration)
+        : toAr(0) + ":" + toAr("00");
+      timeLabel.textContent = `${cur} / ${dur}`;
+    }
 
     playBtn.addEventListener("click", async () => {
+      // If we've already loaded the audio, just toggle the player.
+      if (audioLoaded) {
+        player.hidden = false;
+        if (audioEl.paused) audioEl.play().catch(() => {});
+        return;
+      }
       playBtn.disabled = true;
-      playBtn.querySelector("span").textContent = "جاري التحميل…";
-      const reciter = (await getPrefs()).reciterId || DEFAULT_PREFS.reciterId;
+      const label = playBtn.querySelector("span");
+      if (label) label.textContent = "جاري التحميل…";
+      const currentPrefs = await getPrefs();
+      const reciter = currentPrefs.reciterId || DEFAULT_PREFS.reciterId;
       const result = await fetchAudio(reciter, verseKey);
       playBtn.disabled = false;
-      playBtn.querySelector("span").textContent = "استماع";
+      if (label) label.textContent = "استماع";
       if (!result.url) return;
       segments = result.segments;
       audioEl.src = result.url;
-      audioBox.classList.add("nt__audio--visible");
+      audioLoaded = true;
+      player.hidden = false;
       audioEl.play().catch(() => {});
     });
 
+    playPauseBtn.addEventListener("click", () => {
+      if (audioEl.paused) audioEl.play().catch(() => {});
+      else audioEl.pause();
+    });
+
+    audioEl.addEventListener("play", () => {
+      playPauseBtn.innerHTML = PAUSE_SVG;
+    });
+    audioEl.addEventListener("pause", () => {
+      playPauseBtn.innerHTML = PLAY_SVG;
+    });
+    audioEl.addEventListener("loadedmetadata", updateTimeLabel);
+
     audioEl.addEventListener("timeupdate", () => {
+      const dur = audioEl.duration || 0;
+      const pct = dur > 0 ? (audioEl.currentTime / dur) * 100 : 0;
+      const fill = player.querySelector(".nt__player-fill");
+      if (fill) fill.style.width = pct + "%";
+      updateTimeLabel();
+
       if (!prefs.readAlong || !segments.length || !wordMap.size) return;
       const ms = audioEl.currentTime * 1000;
       let found = null;
@@ -587,7 +783,37 @@
       activeWord = found;
     });
 
+    // Click / drag the track to seek.
+    trackBar.addEventListener("click", (e) => {
+      const dur = audioEl.duration;
+      if (!isFinite(dur) || dur <= 0) return;
+      const rect = trackBar.getBoundingClientRect();
+      // Newtab is RTL — visually clicking the LEFT edge should seek near
+      // the START (0%). getBoundingClientRect uses viewport coords so
+      // (x - left) / width still gives 0 at the left, 1 at the right,
+      // which matches the fill CSS (`inset: 0 auto 0 0`, growing left→right).
+      const frac = Math.max(
+        0,
+        Math.min(1, (e.clientX - rect.left) / rect.width),
+      );
+      audioEl.currentTime = frac * dur;
+    });
+
+    closeBtn.addEventListener("click", () => {
+      audioEl.pause();
+      audioEl.currentTime = 0;
+      player.hidden = true;
+      const fill = player.querySelector(".nt__player-fill");
+      if (fill) fill.style.width = "0%";
+      if (activeWord != null) {
+        const prev = wordMap.get(activeWord);
+        if (prev) prev.classList.remove("qs-word--active");
+        activeWord = null;
+      }
+    });
+
     audioEl.addEventListener("ended", () => {
+      playPauseBtn.innerHTML = PLAY_SVG;
       if (activeWord != null) {
         const prev = wordMap.get(activeWord);
         if (prev) prev.classList.remove("qs-word--active");
@@ -596,62 +822,46 @@
     });
   }
 
-  // ---- Feature 2/3/5/7/9 helpers ----------------------------------------
+  function recordLastVerse(verse, surahName, ayahNum) {
+    try {
+      if (!chrome?.storage?.local) return;
+      chrome.storage.local.set({
+        [LAST_VERSE_KEY]: {
+          text: verse.text_uthmani || "",
+          surah: surahName || "",
+          ayah: ayahNum || 0,
+          verseKey: verse.verse_key || "",
+          at: Date.now(),
+        },
+      });
+    } catch {}
+  }
 
-  // Feature 3 — streak tracker
+  // ---- Streak tracker ----------------------------------------------------
   function initStreak() {
-    const todayStr = new Date().toLocaleDateString("en-CA");
-    const yesterdayStr = new Date(Date.now() - 86400000).toLocaleDateString(
-      "en-CA",
-    );
-    function apply(raw) {
-      let d = raw || { count: 0, lastDate: null };
-      if (d.lastDate === todayStr) {
-        // already counted today
-      } else if (d.lastDate === yesterdayStr) {
-        d = { count: (d.count || 0) + 1, lastDate: todayStr };
-        if (chrome?.storage?.local)
-          chrome.storage.local.set({ [STREAK_KEY]: d });
-      } else {
-        d = { count: 1, lastDate: todayStr };
-        if (chrome?.storage?.local)
-          chrome.storage.local.set({ [STREAK_KEY]: d });
-      }
-      const el = document.getElementById("nt-streak");
-      const cnt = document.getElementById("nt-streak-count");
-      if (el && cnt && d.count >= 1) {
-        cnt.textContent = toArabicDigits(d.count);
-        el.hidden = false;
-      }
-    }
-    if (chrome?.storage?.local) {
-      chrome.storage.local.get([STREAK_KEY], (data) => apply(data[STREAK_KEY]));
-    } else {
-      apply(null);
-    }
-  }
-
-  // Feature 7 — background theme
-  function applyBgTheme(key) {
-    document.documentElement.setAttribute("data-bg-theme", key || "ocean");
-    document
-      .querySelectorAll(".nt__theme-swatch")
-      .forEach((btn) =>
-        btn.classList.toggle(
-          "nt__theme-swatch--active",
-          btn.dataset.theme === (key || "ocean"),
-        ),
-      );
-  }
-
-  function initBgTheme() {
     if (!chrome?.storage?.local) return;
-    chrome.storage.local.get([BG_THEME_KEY], (data) =>
-      applyBgTheme(data[BG_THEME_KEY] || "ocean"),
-    );
+    const today = new Date().toLocaleDateString("en-CA");
+    const yest = new Date(Date.now() - 86400000).toLocaleDateString("en-CA");
+    chrome.storage.local.get([STREAK_KEY], (data) => {
+      let d = data[STREAK_KEY] || { count: 0, lastDate: null };
+      if (d.lastDate === today) {
+        // already counted
+      } else if (d.lastDate === yest) {
+        d = { count: (d.count || 0) + 1, lastDate: today };
+      } else {
+        d = { count: 1, lastDate: today };
+      }
+      chrome.storage.local.set({ [STREAK_KEY]: d });
+      const wrap = $("nt-streak");
+      const cnt = $("nt-streak-count");
+      if (wrap && cnt && d.count >= 1) {
+        cnt.textContent = toAr(d.count);
+        wrap.hidden = false;
+      }
+    });
   }
 
-  // Feature 9 — track verse views
+  // ---- Weekly report -----------------------------------------------------
   function trackVerseView(verseKey, surahName, ayahNum, themeName) {
     if (!chrome?.storage?.local) return;
     const today = new Date().toLocaleDateString("en-CA");
@@ -666,43 +876,40 @@
           theme: themeName,
         });
       }
-      Object.keys(history)
-        .sort()
-        .reverse()
-        .slice(7)
-        .forEach((k) => delete history[k]);
+      // Keep only last 7 days
+      const keys = Object.keys(history).sort().reverse();
+      keys.slice(7).forEach((k) => delete history[k]);
       chrome.storage.local.set({ [HISTORY_KEY]: history });
     });
   }
 
-  // Feature 9 — weekly report modal
   function showWeeklyReport() {
     if (!chrome?.storage?.local) return;
+    const DAY_NAMES = [
+      "الأحد",
+      "الاثنين",
+      "الثلاثاء",
+      "الأربعاء",
+      "الخميس",
+      "الجمعة",
+      "السبت",
+    ];
+    const THEME_LABELS = {
+      all: "عام",
+      mercy: "رحمة",
+      patience: "صبر",
+      gratitude: "شكر",
+      repentance: "توبة",
+      paradise: "جنة",
+      guidance: "هداية",
+      remembrance: "ذكر",
+      hope: "أمل",
+    };
     chrome.storage.local.get([HISTORY_KEY], (data) => {
       const history = data[HISTORY_KEY] || {};
-      const overlay = document.getElementById("nt-report-overlay");
-      const bodyEl = document.getElementById("nt-report-body");
-      if (!overlay || !bodyEl) return;
-      const DAY_NAMES = [
-        "الأحد",
-        "الاثنين",
-        "الثلاثاء",
-        "الأربعاء",
-        "الخميس",
-        "الجمعة",
-        "السبت",
-      ];
-      const THEME_LABELS = {
-        all: "عام",
-        mercy: "رحمة",
-        patience: "صبر",
-        gratitude: "شكر",
-        repentance: "توبة",
-        paradise: "جنة",
-        guidance: "هداية",
-        remembrance: "ذكر",
-        hope: "أمل",
-      };
+      const overlay = $("nt-report-overlay");
+      const body = $("nt-report-body");
+      if (!overlay || !body) return;
       let html = "";
       let total = 0;
       for (let i = 0; i < 7; i++) {
@@ -718,30 +925,34 @@
           month: "long",
         });
         html += `<div class="nt__report-day">
-          <h3 class="nt__report-day-title"><span class="nt__report-day-name">${label}</span>
-          <span class="nt__report-day-date">${dateFmt.format(d)}</span></h3>
+          <h3 class="nt__report-day-title">
+            <span class="nt__report-day-name">${label}</span>
+            <span class="nt__report-day-date">${dateFmt.format(d)}</span>
+          </h3>
           <ul class="nt__report-verses">${verses
             .map(
               (v) =>
-                `<li><span class="nt__report-surah">سورة ${v.surah}</span>
-             <span class="nt__report-ayah">الآية ${toArabicDigits(v.ayah)}</span>
-             ${
-               v.theme && v.theme !== "all"
-                 ? `<span class="nt__report-theme">${THEME_LABELS[v.theme] || v.theme}</span>`
-                 : ""
-             }</li>`,
+                `<li>
+              <span class="nt__report-surah">سورة ${v.surah}</span>
+              <span class="nt__report-ayah">الآية ${toAr(v.ayah)}</span>
+              ${
+                v.theme && v.theme !== "all"
+                  ? `<span class="nt__report-theme">${THEME_LABELS[v.theme] || v.theme}</span>`
+                  : ""
+              }
+            </li>`,
             )
-            .join("")}</ul></div>`;
+            .join("")}</ul>
+        </div>`;
       }
-      bodyEl.innerHTML = !html
-        ? `<p class="nt__report-empty">لا توجد آيات مسجّلة هذا الأسبوع بعد</p>`
-        : `<p class="nt__report-total">قرأت <b>${toArabicDigits(total)}</b> ${total === 1 ? "آية" : "آيات"} هذا الأسبوع ✨</p>` +
-          html;
+      body.innerHTML = !html
+        ? '<p class="nt__report-empty">لا توجد آيات مسجّلة هذا الأسبوع بعد</p>'
+        : `<p class="nt__report-total">قرأت <b>${toAr(total)}</b> ${total === 1 ? "آية" : "آيات"} هذا الأسبوع ✨</p>${html}`;
       overlay.hidden = false;
     });
   }
 
-  // Feature 5 — share verse as image
+  // ---- Share as image ----------------------------------------------------
   function _roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -755,8 +966,7 @@
     ctx.quadraticCurveTo(x, y, x + r, y);
     ctx.closePath();
   }
-
-  function _wrapText(ctx, text, maxWidth) {
+  function _wrap(ctx, text, maxWidth) {
     const words = text.split(" ");
     const lines = [];
     let line = "";
@@ -772,10 +982,8 @@
   }
 
   async function shareVerse() {
-    if (!_shareVerseData) return;
-    const { verseText, surahName, ayahNum, translationText } = _shareVerseData;
-    const themeKey =
-      document.documentElement.getAttribute("data-bg-theme") || "ocean";
+    if (!shareData) return;
+    const { verseText, surahName, ayahNum, translationText } = shareData;
     const W = 1200,
       H = 675;
     const canvas = document.createElement("canvas");
@@ -783,87 +991,61 @@
     canvas.height = H;
     const ctx = canvas.getContext("2d");
 
-    // Background
-    const bgColors = {
-      ocean: ["#b8e4ff", "#cce8f8"],
-      sunset: ["#ffd4a0", "#ffe8cc"],
-      forest: ["#b8f0d0", "#ccf5e0"],
-      dusk: ["#d8c0ff", "#eadcff"],
-    };
-    const [bg1, bg2] = bgColors[themeKey] || bgColors.ocean;
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, bg1);
-    bgGrad.addColorStop(1, bg2);
-    ctx.fillStyle = bgGrad;
+    // Background — same identity palette
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#12141A");
+    bg.addColorStop(1, "#0C0E13");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    // Corner glow
+    const glow = ctx.createRadialGradient(W - 100, 60, 0, W - 100, 60, 600);
+    glow.addColorStop(0, "rgba(212,175,55,0.20)");
+    glow.addColorStop(1, "transparent");
+    ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Decorative orbs
-    const orbColors = {
-      ocean: "rgba(100,200,255,0.32)",
-      sunset: "rgba(255,160,80,0.28)",
-      forest: "rgba(80,200,120,0.28)",
-      dusk: "rgba(160,100,255,0.28)",
-    };
-    const oc = orbColors[themeKey] || orbColors.ocean;
-    [
-      [140, 110, 220],
-      [1060, 565, 180],
-      [600, 60, 110],
-    ].forEach(([x, y, r]) => {
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, oc);
-      g.addColorStop(1, "transparent");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // Glass card
+    // Card
     const px = 70,
-      py = 50,
+      py = 60,
       pw = W - 140,
-      ph = H - 100;
-    ctx.save();
-    ctx.globalAlpha = 0.55;
-    ctx.fillStyle = "#ffffff";
-    _roundRect(ctx, px, py, pw, ph, 28);
+      ph = H - 120;
+    ctx.fillStyle = "rgba(255,255,255,0.04)";
+    _roundRect(ctx, px, py, pw, ph, 22);
     ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = "rgba(255,255,255,0.88)";
-    ctx.lineWidth = 2;
-    _roundRect(ctx, px, py, pw, ph, 28);
+    ctx.strokeStyle = "rgba(212,175,55,0.42)";
+    ctx.lineWidth = 1.5;
+    _roundRect(ctx, px, py, pw, ph, 22);
     ctx.stroke();
-    ctx.restore();
 
-    await document.fonts.ready;
-
-    // Verse text
+    // Verse text (RTL, Amiri)
     ctx.direction = "rtl";
     ctx.textAlign = "center";
     ctx.font = "56px Amiri, serif";
-    ctx.fillStyle = "#112233";
-    const verseLines = _wrapText(ctx, verseText, pw - 100);
+    ctx.fillStyle = "#F5F1EA";
+    const verseLines = _wrap(ctx, verseText, pw - 100);
     const lineH = 82;
+
+    // Translation prep
     ctx.direction = "ltr";
-    ctx.font = "21px Arial, sans-serif";
-    const transLines = translationText
-      ? _wrapText(ctx, translationText, pw - 120).slice(0, 2)
+    ctx.font = "20px -apple-system, Inter, sans-serif";
+    let transLines = translationText
+      ? _wrap(ctx, translationText, pw - 120).slice(0, 2)
       : [];
     if (
       transLines.length === 2 &&
-      _wrapText(ctx, translationText, pw - 120).length > 2
-    )
-      transLines[1] += "…";
+      _wrap(ctx, translationText, pw - 120).length > 2
+    ) {
+      transLines[1] = transLines[1] + "…";
+    }
 
     const totalH =
       verseLines.length * lineH +
-      (transLines.length ? transLines.length * 32 + 22 : 0);
+      (transLines.length ? transLines.length * 30 + 22 : 0);
     let yPos = py + (ph - totalH) / 2 + 10;
 
     ctx.direction = "rtl";
     ctx.font = "56px Amiri, serif";
-    ctx.fillStyle = "#112233";
+    ctx.fillStyle = "#F5F1EA";
     for (const ln of verseLines) {
       ctx.fillText(ln, W / 2, yPos);
       yPos += lineH;
@@ -872,37 +1054,43 @@
     if (transLines.length) {
       yPos += 8;
       ctx.direction = "ltr";
-      ctx.font = "21px Arial, sans-serif";
-      ctx.fillStyle = "#456070";
+      ctx.font = "20px -apple-system, Inter, sans-serif";
+      ctx.fillStyle = "rgba(245,241,234,0.6)";
       for (const ln of transLines) {
         ctx.fillText(ln, W / 2, yPos);
-        yPos += 32;
+        yPos += 30;
       }
     }
 
     // Reference
     ctx.direction = "rtl";
     ctx.font = "bold 28px Amiri, serif";
-    ctx.fillStyle = "#0a8fa0";
+    ctx.fillStyle = "#D4AF37";
     ctx.fillText(
-      `سورة ${surahName} · الآية ${toArabicDigits(ayahNum)}`,
+      `سورة ${surahName} · الآية ${toAr(ayahNum)}`,
       W / 2,
-      py + ph - 56,
+      py + ph - 60,
     );
+
+    // Wordmark
     ctx.direction = "ltr";
-    ctx.font = "16px Arial, sans-serif";
-    ctx.fillStyle = "rgba(58,96,128,0.5)";
-    ctx.fillText("Quran Snippets", W / 2, py + ph - 26);
+    ctx.font = "14px -apple-system, Inter, sans-serif";
+    ctx.fillStyle = "rgba(245,241,234,0.4)";
+    ctx.fillText("Quran Snippets · لقطات قرآنية", W / 2, py + ph - 26);
 
     canvas.toBlob(async (blob) => {
-      const btn = document.getElementById("nt-share");
+      const btn = $("nt-share");
       try {
         await navigator.clipboard.write([
           new ClipboardItem({ "image/png": blob }),
         ]);
         if (btn) {
-          btn.classList.add("nt__icon-btn--success");
-          setTimeout(() => btn.classList.remove("nt__icon-btn--success"), 2000);
+          const label = btn.querySelector("span");
+          const old = label?.textContent;
+          if (label) label.textContent = "تم النسخ ✓";
+          setTimeout(() => {
+            if (label && old) label.textContent = old;
+          }, 1800);
         }
       } catch {
         const a = document.createElement("a");
@@ -915,32 +1103,12 @@
     }, "image/png");
   }
 
-  async function loadVerse() {
-    const card = document.getElementById("nt-card");
-    card.innerHTML = '<div class="nt__loading">جاري التحميل…</div>';
-    const prefs = await getPrefs();
-    try {
-      const res = await fetch(pickVerseUrl(prefs.theme));
-      if (!res.ok) throw new Error(String(res.status));
-      const data = await res.json();
-      const verse = data && data.verse;
-      if (!verse) throw new Error("no verse");
-      renderVerse(card, verse, prefs);
-    } catch (err) {
-      console.warn("[Quran Snippets newtab] verse fetch failed", err);
-      card.innerHTML =
-        '<div class="nt__loading">تعذّر تحميل الآية — حاول لاحقًا</div>';
-    }
-  }
-
-  // ---- Prayer times strip -------------------------------------------------
+  // ---- Prayer strip ------------------------------------------------------
   function toMinutes(hhmm) {
     const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || "");
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
   }
-
   function fmtHHMM(hhmm) {
-    // Convert "04:10" (24h) → Arabic 12h with ص/م
     const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || "");
     if (!m) return "";
     let h = Number(m[1]);
@@ -949,24 +1117,22 @@
     h = h % 12 || 12;
     return (h + ":" + mm + " " + period).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
   }
-
   function fmtCountdown(mins) {
     if (mins <= 0) return "الآن";
     const h = Math.floor(mins / 60);
     const m = mins % 60;
-    if (h > 0) return `بعد ${h} س ${m ? `و${m} د` : ""}`.trim();
-    return `بعد ${m} د`;
+    if (h > 0) return `بعد ${toAr(h)} س${m ? ` و${toAr(m)} د` : ""}`;
+    return `بعد ${toAr(m)} د`;
   }
 
   async function loadPrayer() {
-    const prayerEl = document.getElementById("nt-prayer");
+    const el = $("nt-prayer");
+    if (!el) return;
     const prefs = await getPrefs();
-    const city = prefs.city || "Cairo";
-    const country = prefs.country || "EG";
     try {
       const params = new URLSearchParams({
-        city,
-        country,
+        city: prefs.city || "Cairo",
+        country: prefs.country || "EG",
         method: String(prefs.calcMethod || 5),
       });
       const res = await fetch(
@@ -974,89 +1140,177 @@
       );
       if (!res.ok) throw new Error(String(res.status));
       const json = await res.json();
-      const timings = (json && json.data && json.data.timings) || {};
+      const timings = json?.data?.timings || {};
       const now = new Date();
       const nowMin = now.getHours() * 60 + now.getMinutes();
-
-      let nextKey = null,
-        nextMin = Infinity;
-      PRAYER_KEYS.forEach((k) => {
+      let nextKey = null;
+      let nextMin = Infinity;
+      for (const k of PRAYER_KEYS) {
         const m = toMinutes(timings[k]);
         if (m != null && m > nowMin && m < nextMin) {
           nextMin = m;
           nextKey = k;
         }
-      });
+      }
       if (!nextKey) {
-        const fajr = toMinutes(timings.Fajr);
-        if (fajr != null) {
+        const f = toMinutes(timings.Fajr);
+        if (f != null) {
           nextKey = "Fajr";
-          nextMin = fajr + 24 * 60;
+          nextMin = f + 24 * 60;
         }
       }
       if (!nextKey) {
-        prayerEl.hidden = true;
+        el.hidden = true;
         return;
       }
-
-      const diff = nextMin - nowMin;
-      prayerEl.innerHTML = `
+      el.innerHTML = `
         <span class="nt__prayer-label">القادمة:</span>
-        <span class="nt__prayer-name">${PRAYER_NAMES_AR[nextKey] || nextKey}</span>
+        <span class="nt__prayer-name">${PRAYER_NAMES_AR[nextKey]}</span>
         <span class="nt__prayer-time">${fmtHHMM(timings[nextKey])}</span>
-        <span class="nt__prayer-count">${fmtCountdown(diff)}</span>`;
-      prayerEl.hidden = false;
+        <span class="nt__prayer-count">${fmtCountdown(nextMin - nowMin)}</span>`;
+      el.hidden = false;
     } catch (err) {
-      console.warn("[Quran Snippets newtab] prayer fetch failed", err);
-      prayerEl.hidden = true;
+      console.warn("[QS newtab] prayer fetch failed", err);
+      el.hidden = true;
     }
   }
 
-  // ---- Wire up ------------------------------------------------------------
+  // ---- Background theme (CSS variable swap) ------------------------------
+  function applyBgTheme(key) {
+    document.documentElement.setAttribute("data-bg-theme", key || "night");
+    const sel = $("nt-theme-select");
+    if (sel && sel.value !== key) sel.value = key;
+  }
+  function initBgTheme() {
+    if (!chrome?.storage?.local) {
+      applyBgTheme("night");
+      return;
+    }
+    chrome.storage.local.get([BG_THEME_KEY], (data) =>
+      applyBgTheme(data[BG_THEME_KEY] || "night"),
+    );
+  }
+
+  // ---- Friday / Ramadan banner -------------------------------------------
+  function initBanner() {
+    const banner = $("nt-banner");
+    if (!banner) return;
+    const now = new Date();
+    const isFriday = now.getDay() === 5;
+    let hijriMonth = "";
+    try {
+      const parts = new Intl.DateTimeFormat("ar-SA-u-ca-islamic", {
+        month: "long",
+      }).formatToParts(now);
+      hijriMonth = parts.find((x) => x.type === "month")?.value || "";
+    } catch {}
+    const isRamadan = /رمضان/.test(hijriMonth);
+    if (isRamadan) {
+      document.documentElement.setAttribute("data-islamic-mode", "ramadan");
+      banner.innerHTML = `
+        <div class="nt__banner__emoji">🌙</div>
+        <div class="nt__banner__text">
+          <div class="nt__banner__title">رمضان مبارك</div>
+          <div class="nt__banner__sub">اجعل يومك ذكرًا واستغفارًا — ولا تنسَ قيام الليل</div>
+        </div>`;
+      banner.hidden = false;
+    } else if (isFriday) {
+      document.documentElement.setAttribute("data-islamic-mode", "friday");
+      banner.innerHTML = `
+        <div class="nt__banner__emoji">☀️</div>
+        <div class="nt__banner__text">
+          <div class="nt__banner__title">جمعة مباركة</div>
+          <div class="nt__banner__sub">هل قرأت سورة الكهف اليوم؟ — من قرأها أضاء له من النور ما بين الجمعتين</div>
+        </div>`;
+      banner.hidden = false;
+    }
+  }
+
+  // ---- Dua card ----------------------------------------------------------
+  function initDuaCard() {
+    if (typeof self.QS_DUAS === "undefined") return;
+    const textEl = $("nt-dua-text");
+    const catEl = $("nt-dua-category");
+    const srcEl = $("nt-dua-source");
+    const nextBtn = $("nt-dua-next");
+    if (!textEl) return;
+    let seedOffset = 0;
+    function render() {
+      const hour = new Date().getHours();
+      const contexts = self.QS_getDuaContexts(hour);
+      const day =
+        Math.floor(Date.now() / 86400000) +
+        contexts.join("").length +
+        seedOffset;
+      const dua = self.QS_pickDua(contexts, day);
+      if (catEl) catEl.textContent = dua.category;
+      textEl.textContent = dua.text;
+      if (srcEl) srcEl.textContent = "— " + dua.source;
+    }
+    render();
+    if (nextBtn)
+      nextBtn.addEventListener("click", () => {
+        seedOffset++;
+        render();
+      });
+  }
+
+  // ---- Verse loader with offline fallback --------------------------------
+  async function loadVerse() {
+    const card = $("nt-card");
+    if (!card) return;
+    card.innerHTML = '<div class="nt__loading">جاري التحميل…</div>';
+    const prefs = await getPrefs();
+    let verse = null;
+    try {
+      const res = await fetch(pickVerseUrl(prefs.theme));
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      verse = data?.verse;
+      if (!verse) throw new Error("no verse");
+    } catch (err) {
+      console.warn("[QS newtab] online fetch failed, trying offline", err);
+      verse = await requestOfflineVerse();
+    }
+    if (verse) {
+      renderVerse(card, verse, prefs);
+    } else {
+      card.innerHTML =
+        '<div class="nt__loading">تعذّر تحميل الآية — حاول لاحقًا</div>';
+    }
+  }
+
+  // ---- Boot --------------------------------------------------------------
   renderDate();
-  initStreak();
   initBgTheme();
+  initStreak();
+  initBanner();
+  initDuaCard();
   loadVerse();
   loadPrayer();
 
-  document.getElementById("nt-refresh").addEventListener("click", loadVerse);
+  // Wire up static controls
+  $("nt-refresh")?.addEventListener("click", loadVerse);
+  $("nt-share")?.addEventListener("click", shareVerse);
+  $("nt-report")?.addEventListener("click", showWeeklyReport);
 
-  // Feature 5: share
-  document.getElementById("nt-share").addEventListener("click", shareVerse);
-
-  // Feature 7: theme toggle
-  const themeToggle = document.getElementById("nt-theme-toggle");
-  const themePanel = document.getElementById("nt-theme-panel");
-  themeToggle.addEventListener("click", (e) => {
-    e.stopPropagation();
-    themePanel.hidden = !themePanel.hidden;
+  $("nt-report-close")?.addEventListener("click", () => {
+    const o = $("nt-report-overlay");
+    if (o) o.hidden = true;
   });
-  themePanel.addEventListener("click", (e) => {
-    const swatch = e.target.closest(".nt__theme-swatch");
-    if (!swatch) return;
-    const key = swatch.dataset.theme;
-    applyBgTheme(key);
-    if (chrome?.storage?.local)
-      chrome.storage.local.set({ [BG_THEME_KEY]: key });
-    themePanel.hidden = true;
-  });
-  document.addEventListener("click", () => {
-    if (!themePanel.hidden) themePanel.hidden = true;
+  $("nt-report-overlay")?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.hidden = true;
   });
 
-  // Feature 9: weekly report
-  document
-    .getElementById("nt-report")
-    .addEventListener("click", showWeeklyReport);
-  document.getElementById("nt-report-close").addEventListener("click", () => {
-    document.getElementById("nt-report-overlay").hidden = true;
-  });
-  document
-    .getElementById("nt-report-overlay")
-    .addEventListener("click", (e) => {
-      if (e.target === e.currentTarget) e.currentTarget.hidden = true;
+  const themeSel = $("nt-theme-select");
+  if (themeSel) {
+    themeSel.addEventListener("change", () => {
+      applyBgTheme(themeSel.value);
+      if (chrome?.storage?.local)
+        chrome.storage.local.set({ [BG_THEME_KEY]: themeSel.value });
     });
+  }
 
-  // Refresh prayer countdown every 60s
+  // Refresh prayer countdown every 60s (single interval)
   setInterval(loadPrayer, 60 * 1000);
 })();
