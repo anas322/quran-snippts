@@ -171,7 +171,7 @@ async function firePrayer(prayerKey) {
       const notifId = `qs-prayer-${prayerKey}-${Date.now()}`;
       chrome.notifications.create(notifId, {
         type: "basic",
-        iconUrl: chrome.runtime.getURL("assets/images/icons/quran-128.png"),
+        iconUrl: chrome.runtime.getURL("assets/images/icons/icon128.png"),
         title: `حان الآن موعد صلاة ${arName}`,
         message:
           prayerKey === "Fajr"

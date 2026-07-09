@@ -3,11 +3,12 @@
 
   "name": "Quran Snippets",
   "description": "صدقة جارية لام صديقي محمد هدهود رحمة الله عليها",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "icons": {
-    "16": "/assets/images/icons/quran-16.png",
-    "48": "/assets/images/icons/quran-48.png",
-    "128": "/assets/images/icons/quran-128.png"
+    "16": "/assets/images/icons/icon16.png",
+    "32": "/assets/images/icons/icon32.png",
+    "48": "/assets/images/icons/icon48.png",
+    "128": "/assets/images/icons/icon128.png"
   },
 
   "permissions": [
