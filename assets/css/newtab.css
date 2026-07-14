@@ -9,41 +9,475 @@
 @import url("https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Baloo+Bhaijaan+2:wght@400;600;700&family=Inter:wght@400;600;700&display=swap");
 
 /* ─── Theme variables ─────────────────────────────────────── */
+/* Photo-based themes replace the old flat-colour themes. Each uses
+   a real background photo with a dark overlay + the glass card
+   recipe so cards feel "frosted" over the image. */
+
 :root,
-html[data-bg-theme="night"] {
-  --bg-1: #0b1220;
-  --bg-2: #05070d;
-  --glow: rgba(212, 175, 55, 0.1);
-  --card-bg: #0f1826;
-  --card-bg-inner: #0a1220;
+html[data-bg-theme="glass"] {
+  --card-bg: transparent;
+  --card-bg-inner: transparent;
 }
-html[data-bg-theme="ocean"] {
-  --bg-1: #071628;
-  --bg-2: #030a15;
-  --glow: rgba(100, 180, 255, 0.1);
-  --card-bg: #0c1b2e;
-  --card-bg-inner: #071322;
+
+html[data-bg-theme="reading"] {
+  --photo-overlay: rgba(12, 6, 0, 0.28);
 }
-html[data-bg-theme="sunset"] {
-  --bg-1: #1c1018;
-  --bg-2: #0e070d;
-  --glow: rgba(255, 130, 80, 0.12);
-  --card-bg: #21131c;
-  --card-bg-inner: #170b13;
+html[data-bg-theme="minarets"] {
+  --photo-overlay: rgba(10, 5, 0, 0.22);
 }
-html[data-bg-theme="forest"] {
-  --bg-1: #08150f;
-  --bg-2: #030a06;
-  --glow: rgba(80, 200, 120, 0.1);
-  --card-bg: #0b1a12;
-  --card-bg-inner: #06110a;
+html[data-bg-theme="storm"] {
+  --photo-overlay: rgba(10, 4, 18, 0.18);
 }
-html[data-bg-theme="dusk"] {
-  --bg-1: #150e26;
-  --bg-2: #08051a;
-  --glow: rgba(160, 100, 255, 0.12);
-  --card-bg: #170e2a;
-  --card-bg-inner: #0d071e;
+html[data-bg-theme="mosque"] {
+  --photo-overlay: rgba(8, 4, 0, 0.35);
+}
+html[data-bg-theme="space"] {
+  --photo-overlay: rgba(0, 4, 12, 0.12);
+}
+html[data-bg-theme="crescent"] {
+  --photo-overlay: rgba(0, 4, 14, 0.2);
+}
+html[data-bg-theme="valley"] {
+  --photo-overlay: rgba(14, 8, 0, 0.22);
+}
+
+html[data-bg-theme="reading"] body {
+  background:
+    linear-gradient(var(--photo-overlay), var(--photo-overlay)),
+    url("/assets/images/background/aaron-burden-6jYoil2GhVk-unsplash.jpg")
+      center/cover fixed;
+}
+html[data-bg-theme="minarets"] body {
+  background:
+    linear-gradient(var(--photo-overlay), var(--photo-overlay)),
+    url("/assets/images/background/ali-arif-soydas-uwzPks8CE3k-unsplash.jpg")
+      center/cover fixed;
+}
+html[data-bg-theme="storm"] body {
+  background:
+    linear-gradient(var(--photo-overlay), var(--photo-overlay)),
+    url("/assets/images/background/breno-machado-in9-n0JwgZ0-unsplash.jpg")
+      center/cover fixed;
+}
+html[data-bg-theme="mosque"] body {
+  background:
+    linear-gradient(var(--photo-overlay), var(--photo-overlay)),
+    url("/assets/images/background/david-monje-8vyCtLPlEBo-unsplash.jpg")
+      center/cover fixed;
+}
+html[data-bg-theme="space"] body {
+  background:
+    linear-gradient(var(--photo-overlay), var(--photo-overlay)),
+    url("/assets/images/background/nasa-Q1p7bh3SHj8-unsplash.jpg") center/cover
+      fixed;
+}
+html[data-bg-theme="crescent"] body {
+  background:
+    linear-gradient(var(--photo-overlay), var(--photo-overlay)),
+    url("/assets/images/background/mosque-crescent.png") center/cover fixed;
+}
+html[data-bg-theme="valley"] body {
+  background:
+    linear-gradient(var(--photo-overlay), var(--photo-overlay)),
+    url("/assets/images/background/golden-valley.png") center/cover fixed;
+}
+
+/* Photo themes: hide the orb layer (the photo provides the backdrop) */
+html:is(
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt-glass-bg {
+  display: none;
+}
+
+/* Photo themes: transparent card fills (glass recipe is applied below) */
+html:is(
+  [data-bg-theme="reading"],
+  [data-bg-theme="minarets"],
+  [data-bg-theme="storm"],
+  [data-bg-theme="mosque"],
+  [data-bg-theme="space"],
+  [data-bg-theme="crescent"],
+  [data-bg-theme="valley"]
+) {
+  --card-bg: transparent;
+  --card-bg-inner: transparent;
+}
+
+/* ─── Glassmorphism theme (default) ──────────────────────── */
+/*
+  Glass recipe from the reference library:
+  - Background: 3 large blurred drifting orbs (Islamic palette) + grain
+  - Cards:  linear-gradient(160deg, rgba(255,255,255,0.15), rgba(255,255,255,0.09))
+            + backdrop-filter: blur(11px) saturate(1.6)
+            + border: 1px solid rgba(255,255,255,0.18)
+            + inset 0 1px 0 rgba(255,255,255,0.32)  ← top specular highlight
+*/
+
+html[data-bg-theme="glass"] {
+  --glass: rgba(255, 255, 255, 0.04);
+  --glass-2: rgba(255, 255, 255, 0.08);
+  --stroke: rgba(255, 255, 255, 0.12);
+  --stroke-2: rgba(255, 255, 255, 0.2);
+  --glass-shadow: 0 20px 60px rgba(3, 6, 20, 0.3);
+  --glow: rgba(212, 175, 55, 0.16);
+  --card-bg: transparent;
+  --card-bg-inner: transparent;
+}
+
+/* Ambient orb layer — only shown in glass mode */
+.nt-glass-bg {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: #0b1022;
+}
+html[data-bg-theme="glass"] .nt-glass-bg {
+  display: block;
+}
+
+.nt-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: 0.72;
+  animation: nt-orb-drift 26s ease-in-out infinite alternate;
+}
+/* Royal blue — top-left */
+.nt-orb--1 {
+  width: 55vw;
+  height: 55vw;
+  background: #2d3b9e;
+  top: -18vw;
+  left: -12vw;
+}
+/* Deep gold/amber — bottom-right (Islamic accent) */
+.nt-orb--2 {
+  width: 48vw;
+  height: 48vw;
+  background: #7a4200;
+  bottom: -14vw;
+  right: -10vw;
+  animation-delay: -9s;
+}
+/* Teal — mid-center */
+.nt-orb--3 {
+  width: 34vw;
+  height: 34vw;
+  background: #0b5e52;
+  top: 32%;
+  left: 46%;
+  animation-delay: -17s;
+}
+
+@keyframes nt-orb-drift {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(5vw, -4vw) scale(1.12);
+  }
+}
+
+/* Film-grain overlay (data URI, no network request) */
+.nt-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.38;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='0.85' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Body transparent so orbs show through */
+html[data-bg-theme="glass"] body {
+  background: transparent;
+}
+
+/* ── All photo themes share the same glass card variables ──── */
+html:is(
+  [data-bg-theme="reading"],
+  [data-bg-theme="minarets"],
+  [data-bg-theme="storm"],
+  [data-bg-theme="mosque"],
+  [data-bg-theme="space"],
+  [data-bg-theme="crescent"],
+  [data-bg-theme="valley"]
+) {
+  --glass: rgba(255, 255, 255, 0.04);
+  --glass-2: rgba(255, 255, 255, 0.08);
+  --stroke: rgba(255, 255, 255, 0.12);
+  --stroke-2: rgba(255, 255, 255, 0.2);
+  --glass-shadow: 0 20px 60px rgba(3, 6, 20, 0.3);
+}
+
+/* ── Glass card recipe — applied to glass + all photo themes ── */
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__card {
+  background: linear-gradient(160deg, var(--glass-2), var(--glass));
+  backdrop-filter: blur(5px) saturate(1.2);
+  -webkit-backdrop-filter: blur(5px) saturate(1.2);
+  border: 1px solid var(--stroke);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--stroke-2);
+}
+
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__card--verse {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.09),
+    rgba(255, 255, 255, 0.05)
+  );
+}
+
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__card--countdown {
+  background: linear-gradient(160deg, var(--glass-2), var(--glass));
+  backdrop-filter: blur(5px) saturate(1.2);
+  -webkit-backdrop-filter: blur(5px) saturate(1.2);
+  border: 1px solid var(--stroke);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--stroke-2);
+}
+
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__tafsir,
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__player,
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__report-stat {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--stroke);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__banner {
+  background: linear-gradient(
+    160deg,
+    rgba(212, 175, 55, 0.22),
+    rgba(212, 175, 55, 0.08)
+  );
+  backdrop-filter: blur(5px) saturate(1.2);
+  -webkit-backdrop-filter: blur(5px) saturate(1.2);
+  border: 1px solid rgba(212, 175, 55, 0.42);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 rgba(212, 175, 55, 0.28);
+}
+
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__streak,
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__weather,
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__bg-picker {
+  background: linear-gradient(160deg, var(--glass-2), var(--glass));
+  backdrop-filter: blur(4px) saturate(1.2);
+  -webkit-backdrop-filter: blur(4px) saturate(1.2);
+  border: 1px solid var(--stroke);
+  box-shadow: var(--glass-shadow);
+}
+
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__nav-btn {
+  background: linear-gradient(160deg, var(--glass-2), var(--glass));
+  backdrop-filter: blur(4px) saturate(1.2);
+  -webkit-backdrop-filter: blur(4px) saturate(1.2);
+  border: 1px solid var(--stroke);
+  box-shadow:
+    0 4px 16px rgba(3, 6, 20, 0.25),
+    inset 0 1px 0 var(--stroke-2);
+}
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__nav-btn:hover {
+  background: linear-gradient(
+    160deg,
+    rgba(212, 175, 55, 0.28),
+    rgba(212, 175, 55, 0.14)
+  );
+  border-color: rgba(212, 175, 55, 0.6);
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 24px rgba(3, 6, 20, 0.4),
+    inset 0 1px 0 rgba(212, 175, 55, 0.3);
+}
+
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__nav-icon {
+  background: rgba(212, 175, 55, 0.18);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+html:is(
+    [data-bg-theme="glass"],
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  .nt__report-modal {
+  background: rgba(11, 16, 34, 0.65);
+  backdrop-filter: blur(8px) saturate(1.3);
+  -webkit-backdrop-filter: blur(8px) saturate(1.3);
+  border: 1px solid var(--stroke);
+  box-shadow:
+    0 32px 80px rgba(3, 6, 20, 0.45),
+    inset 0 1px 0 var(--stroke-2);
+}
+
+/* Photo themes: body transparent so our background shows through */
+html:is(
+    [data-bg-theme="reading"],
+    [data-bg-theme="minarets"],
+    [data-bg-theme="storm"],
+    [data-bg-theme="mosque"],
+    [data-bg-theme="space"],
+    [data-bg-theme="crescent"],
+    [data-bg-theme="valley"]
+  )
+  body {
+  overflow: hidden;
+} /* already set globally, keeps specificity */
+
+/* Respect reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .nt-orb {
+    animation: none;
+  }
 }
 
 :root {

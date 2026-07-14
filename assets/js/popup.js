@@ -931,4 +931,43 @@
     openSidePanelBtn.addEventListener("click", openSidePanel);
   if (openSidePanelTop)
     openSidePanelTop.addEventListener("click", openSidePanel);
+
+  // ---- Background theme picker ----------------------------------------
+  const BG_THEME_KEY = "qs_bg_theme";
+
+  function activateSwatch(key) {
+    // Highlight the active swatch.
+    document.querySelectorAll(".pop-bg__swatch").forEach((s) => {
+      s.classList.toggle("pop-bg__swatch--active", s.dataset.theme === key);
+    });
+    // Apply the same photo background to the popup body.
+    if (key && key !== "glass") {
+      document.body.setAttribute("data-bg-theme", key);
+    } else {
+      document.body.removeAttribute("data-bg-theme");
+    }
+  }
+
+  // Initialise from storage
+  if (chrome?.storage?.local) {
+    chrome.storage.local.get([BG_THEME_KEY], (data) => {
+      activateSwatch(data[BG_THEME_KEY] || "minarets");
+    });
+  }
+
+  const bgGrid = document.getElementById("qs-bg-grid");
+  if (bgGrid) {
+    bgGrid.addEventListener("click", (e) => {
+      const swatch = e.target.closest(".pop-bg__swatch");
+      if (!swatch) return;
+      const key = swatch.dataset.theme;
+      if (!key) return;
+      activateSwatch(key);
+      if (chrome?.storage?.local) {
+        chrome.storage.local.set({ [BG_THEME_KEY]: key }, () => {
+          flashSaved();
+        });
+      }
+    });
+  }
 })();

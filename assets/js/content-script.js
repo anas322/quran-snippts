@@ -10,9 +10,10 @@
   const API_BASE = "https://api.quran.com/api/v4";
   const AUDIO_BASE = "https://audio.qurancdn.com";
   const TRANSLATION_ID = 20; // Sahih International (EN)
-  const RECITER_ID = 7; // Mishary Alafasy
+  const RECITER_ID = 7; // Mishary Alafasy — kept as fallback default
   const DEFAULT_TAFSIR_ID = 16; // Al-Muyassar
   const SHOW_MS = 10000; // auto-dismiss delay
+  const AZAN_BANNER_ID = "qs-azan-silencer-root";
 
   // Mirrors the TAFSIRS list in popup.js so we can label the panel.
   const TAFSIR_LABELS = {
@@ -29,8 +30,12 @@
     return new Promise((resolve) => {
       try {
         if (chrome && chrome.storage && chrome.storage.local) {
-          chrome.storage.local.get(["qs_prefs"], (data) => {
-            resolve({ ...defaults, ...(data.qs_prefs || {}) });
+          chrome.storage.local.get(["qs_prefs", "qs_bg_theme"], (data) => {
+            resolve({
+              ...defaults,
+              ...(data.qs_prefs || {}),
+              _bgTheme: data.qs_bg_theme || "glass",
+            });
           });
           return;
         }
@@ -221,10 +226,46 @@
     transEl.hidden = true;
     transEl.dir = "ltr";
 
+    // Background image paths per theme (keys match qs_bg_theme values).
+    // chrome.runtime.getURL() turns them into full extension URLs that
+    // work in inline styles on any host page.
+    const THEME_IMAGES = {
+      reading: "assets/images/background/aaron-burden-6jYoil2GhVk-unsplash.jpg",
+      minarets:
+        "assets/images/background/ali-arif-soydas-uwzPks8CE3k-unsplash.jpg",
+      storm: "assets/images/background/breno-machado-in9-n0JwgZ0-unsplash.jpg",
+      mosque: "assets/images/background/david-monje-8vyCtLPlEBo-unsplash.jpg",
+      space: "assets/images/background/nasa-Q1p7bh3SHj8-unsplash.jpg",
+      crescent: "assets/images/background/mosque-crescent.png",
+      valley: "assets/images/background/golden-valley.png",
+    };
+
+    // Apply theme key to a .qs-root element: sets data-qs-theme (accent
+    // colours) AND --qs-bg-image (photo background on the toast).
+    function applyThemeToRoot(rootEl, themeKey) {
+      if (!themeKey || themeKey === "glass") {
+        rootEl.removeAttribute("data-qs-theme");
+        rootEl.style.removeProperty("--qs-bg-image");
+        return;
+      }
+      rootEl.setAttribute("data-qs-theme", themeKey);
+      const imgPath = THEME_IMAGES[themeKey];
+      if (imgPath) {
+        try {
+          const url = chrome.runtime.getURL(imgPath);
+          rootEl.style.setProperty("--qs-bg-image", `url("${url}")`);
+        } catch {}
+      }
+    }
+
     // Toast root
     const root = document.createElement("div");
     root.className = "qs-root";
     root.setAttribute("dir", "rtl");
+    // Apply the user's chosen background theme to both accent colour and photo.
+    if (prefs && prefs._bgTheme) {
+      applyThemeToRoot(root, prefs._bgTheme);
+    }
 
     const toast = document.createElement("div");
     toast.className = "qs-toast";
@@ -625,17 +666,64 @@
     });
   }
 
-  async function loadAyah() {
+  // ---- Frequency throttle ------------------------------------------------
+  // Checks whether the verse toast should show given the user's
+  // "عرض الآية" preference (always / hourly / daily / off).
+  // Returns true if the toast should appear.
+  async function shouldShowVerse(prefs) {
+    const freq = prefs.frequency || "always";
+    if (freq === "off") return false;
+    if (freq === "always") return true;
+
+    const lastShown = await new Promise((resolve) => {
+      if (chrome?.storage?.local) {
+        chrome.storage.local.get(["qs_last_shown"], (data) => {
+          resolve(Number(data.qs_last_shown) || 0);
+        });
+      } else {
+        try {
+          resolve(Number(localStorage.getItem("qs_last_shown")) || 0);
+        } catch {
+          resolve(0);
+        }
+      }
+    });
+
+    const threshold = freq === "hourly" ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000; // 1 h | 24 h
+    return Date.now() - lastShown >= threshold;
+  }
+
+  function recordShown() {
+    const now = Date.now();
+    try {
+      if (chrome?.storage?.local)
+        chrome.storage.local.set({ qs_last_shown: now });
+    } catch {}
+    try {
+      localStorage.setItem("qs_last_shown", String(now));
+    } catch {}
+  }
+
+  // force = true bypasses the frequency throttle (used when the user
+  // explicitly changes settings or sends "show now" from the popup).
+  async function loadAyah(force = false) {
     const prefs = await getPrefsSync({ tafsirId: DEFAULT_TAFSIR_ID });
+
+    if (!force && !(await shouldShowVerse(prefs))) return;
+
+    // Dismiss any verse toast that is currently showing so the fresh
+    // one doesn't stack on top of it.
+    dismissAllVerseToasts();
     let verse = null;
     try {
+      const reciterId = prefs.reciterId || 7;
       const url =
         `${API_BASE}/verses/random` +
         `?language=en&words=true` +
         `&word_fields=text_uthmani,transliteration,translation` +
         `&translations=${TRANSLATION_ID}` +
         `&fields=text_uthmani,chapter_id` +
-        `&audio=${RECITER_ID}`;
+        `&audio=${reciterId}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
@@ -645,9 +733,20 @@
       verse = await requestOfflineVerse();
     }
     if (verse) {
+      recordShown();
       injectToast(verse, prefs);
       recordLastVerse(verse);
     }
+  }
+
+  // Remove all verse toast roots (but NOT the azan silencer banner).
+  function dismissAllVerseToasts() {
+    document.querySelectorAll(".qs-root").forEach((el) => {
+      if (el.id === AZAN_BANNER_ID) return;
+      try {
+        el.remove();
+      } catch {}
+    });
   }
 
   function requestOfflineVerse() {
@@ -700,16 +799,14 @@
   }
 
   // ---- Background messages ------------------------------------------------
-  // The background service worker asks us to (a) show a verse right now,
-  // or (b) display the adhan silencer banner while the azan is playing.
   if (chrome && chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (!msg || typeof msg !== "object") return;
       if (msg.type === "qs-show-now") {
-        loadAyah()
+        loadAyah(true) // bypass throttle — popup already cleared qs_last_shown
           .then(() => sendResponse && sendResponse({ ok: true }))
           .catch(() => sendResponse && sendResponse({ ok: false }));
-        return true; // async response
+        return true;
       }
       if (msg.type === "qs-azan-started") {
         showAzanSilencer(msg.prayerName || "الصلاة");
@@ -724,8 +821,38 @@
     });
   }
 
+  // ---- Live updates: background theme + prefs ---------------------------
+  if (chrome?.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+
+      // Background theme changed → update accent + photo on existing toasts.
+      if (changes["qs_bg_theme"]) {
+        const newTheme = changes["qs_bg_theme"].newValue || "minarets";
+        document.querySelectorAll(".qs-root").forEach((r) => {
+          applyThemeToRoot(r, newTheme);
+        });
+      }
+
+      // Main prefs changed → reload toast when display/audio settings changed.
+      if (changes["qs_prefs"]) {
+        const n = changes["qs_prefs"].newValue || {};
+        const o = changes["qs_prefs"].oldValue || {};
+        const shouldReload =
+          n.reciterId !== o.reciterId ||
+          n.showTranslation !== o.showTranslation ||
+          n.wordByWord !== o.wordByWord ||
+          n.readAlong !== o.readAlong ||
+          n.tafsirId !== o.tafsirId;
+        if (shouldReload) {
+          // User changed a setting — reload with force so throttle is bypassed.
+          loadAyah(true).catch(() => {});
+        }
+      }
+    });
+  }
+
   // ---- Adhan silencer banner (top-right of the page) ---------------------
-  const AZAN_BANNER_ID = "qs-azan-silencer-root";
   let azanAutoHideTimer = null;
 
   function showAzanSilencer(prayerName) {

@@ -1277,17 +1277,17 @@
 
   // ---- Background theme (CSS variable swap) ------------------------------
   function applyBgTheme(key) {
-    document.documentElement.setAttribute("data-bg-theme", key || "night");
+    document.documentElement.setAttribute("data-bg-theme", key || "minarets");
     const sel = $("nt-theme-select");
     if (sel && sel.value !== key) sel.value = key;
   }
   function initBgTheme() {
     if (!chrome?.storage?.local) {
-      applyBgTheme("night");
+      applyBgTheme("minarets");
       return;
     }
     chrome.storage.local.get([BG_THEME_KEY], (data) =>
-      applyBgTheme(data[BG_THEME_KEY] || "night"),
+      applyBgTheme(data[BG_THEME_KEY] || "minarets"),
     );
   }
 
@@ -1496,4 +1496,45 @@
   // Refresh prayer timings once a minute; tick the countdown ring once a second.
   setInterval(loadPrayer, 60 * 1000);
   setInterval(updateCountdownRing, 1000);
+
+  // ── Live-reload when popup settings change ─────────────────
+  // Any change saved from the popup is immediately reflected in
+  // this open new-tab page without requiring a page reload.
+  if (chrome?.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+
+      // Background theme changed from the popup picker.
+      if (changes[BG_THEME_KEY]) {
+        applyBgTheme(changes[BG_THEME_KEY].newValue || "minarets");
+      }
+
+      // Main prefs changed (reciter, tafsir, translation, city…).
+      if (changes[STORAGE_KEY]) {
+        const newPrefs = changes[STORAGE_KEY].newValue || {};
+        const oldPrefs = changes[STORAGE_KEY].oldValue || {};
+
+        // City / country / calcMethod → refetch prayer times.
+        if (
+          newPrefs.city !== oldPrefs.city ||
+          newPrefs.country !== oldPrefs.country ||
+          newPrefs.calcMethod !== oldPrefs.calcMethod
+        ) {
+          loadPrayer();
+        }
+
+        // Verse-level prefs (theme, translation, wordByWord, reciter)
+        // → reload the verse card so the new setting is visible immediately.
+        if (
+          newPrefs.theme !== oldPrefs.theme ||
+          newPrefs.showTranslation !== oldPrefs.showTranslation ||
+          newPrefs.wordByWord !== oldPrefs.wordByWord ||
+          newPrefs.readAlong !== oldPrefs.readAlong ||
+          newPrefs.tafsirId !== oldPrefs.tafsirId
+        ) {
+          loadVerse();
+        }
+      }
+    });
+  }
 })();

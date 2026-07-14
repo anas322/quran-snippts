@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-bg-theme="night">
+<html lang="ar" dir="rtl" data-bg-theme="minarets">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,6 +8,14 @@
   </head>
 
   <body>
+    <!-- Glassmorphism ambient layer — orbs + grain, only visible in glass theme -->
+    <div class="nt-glass-bg" aria-hidden="true">
+      <div class="nt-orb nt-orb--1"></div>
+      <div class="nt-orb nt-orb--2"></div>
+      <div class="nt-orb nt-orb--3"></div>
+      <div class="nt-grain"></div>
+    </div>
+
     <div class="nt">
       <!-- ═══════ TOP BAR: Logo · Banner · Streak ═════════ -->
       <header class="nt__topbar">
@@ -331,11 +339,14 @@
         <label class="nt__bg-picker" title="خلفية">
           <span class="nt__bg-picker-icon" aria-hidden="true">🎨</span>
           <select id="nt-theme-select" aria-label="خلفية">
-            <option value="night">ليل ذهبي</option>
-            <option value="ocean">محيط</option>
-            <option value="sunset">غروب</option>
-            <option value="forest">غابة</option>
-            <option value="dusk">شفق</option>
+            <option value="glass">✨ زجاجي</option>
+            <option value="reading">📖 طفل يقرأ</option>
+            <option value="minarets">🕌 مآذن الغروب</option>
+            <option value="storm">⚡ عاصفة</option>
+            <option value="mosque">🏛 داخل المسجد</option>
+            <option value="space">🌍 الأرض من الفضاء</option>
+            <option value="crescent">🌙 شجر وغروب</option>
+            <option value="valley">🌄 وادي ذهبي</option>
           </select>
         </label>
       </footer>
