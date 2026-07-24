@@ -827,6 +827,11 @@
         sendResponse && sendResponse({ ok: true });
         return;
       }
+      if (msg.type === "qs-prayer-reminder") {
+        showPrayerReminder(msg.prayerKey || "", msg.prayerName || "الصلاة");
+        sendResponse && sendResponse({ ok: true });
+        return;
+      }
     });
   }
 
@@ -973,5 +978,81 @@
           "'": "&#39;",
         })[c],
     );
+  }
+
+  // ---- Prayer confirmation reminder banner --------------------------------
+  const REMINDER_BANNER_ID = "qs-prayer-reminder-root";
+  let reminderAutoHideTimer = null;
+
+  function showPrayerReminder(prayerKey, prayerName) {
+    hidePrayerReminder();
+    const root = document.createElement("div");
+    root.id = REMINDER_BANNER_ID;
+    root.className = "qs-root qs-prayer-reminder";
+
+    root.innerHTML = `
+      <div class="qs-prayer-reminder__card" role="alertdialog" aria-live="polite">
+        <div class="qs-prayer-reminder__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="12 6 12 12 16 14"/>
+          </svg>
+        </div>
+        <div class="qs-prayer-reminder__body">
+          <div class="qs-prayer-reminder__title">هل صليت ${escapeHtml(prayerName)}؟</div>
+        </div>
+        <div class="qs-prayer-reminder__actions">
+          <button type="button" class="qs-prayer-reminder__confirm" aria-label="نعم، صليت">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <span>صليت</span>
+          </button>
+        </div>
+        <div class="qs-prayer-reminder__progress" aria-hidden="true"></div>
+      </div>
+    `;
+
+    document.documentElement.appendChild(root);
+    requestAnimationFrame(() => root.classList.add("qs-visible"));
+
+    const confirmBtn = root.querySelector(".qs-prayer-reminder__confirm");
+    if (confirmBtn) {
+      confirmBtn.addEventListener("click", () => {
+        logPrayerConfirmation(prayerKey, prayerName);
+        hidePrayerReminder();
+      });
+    }
+
+    // Auto-dismiss after 4 seconds.
+    clearTimeout(reminderAutoHideTimer);
+    reminderAutoHideTimer = setTimeout(hidePrayerReminder, 4000);
+  }
+
+  function hidePrayerReminder() {
+    clearTimeout(reminderAutoHideTimer);
+    reminderAutoHideTimer = null;
+    const root = document.getElementById(REMINDER_BANNER_ID);
+    if (!root) return;
+    root.classList.remove("qs-visible");
+    setTimeout(() => {
+      if (root.parentNode) root.parentNode.removeChild(root);
+    }, 400);
+  }
+
+  function logPrayerConfirmation(prayerKey, prayerName) {
+    try {
+      if (!chrome || !chrome.storage || !chrome.storage.local) return;
+      chrome.storage.local.get(["qs_prayer_log"], (data) => {
+        const log = Array.isArray(data.qs_prayer_log) ? data.qs_prayer_log : [];
+        log.push({
+          prayerKey,
+          prayerName,
+          date: new Date().toLocaleDateString("en-CA"),
+          confirmedAt: Date.now(),
+        });
+        chrome.storage.local.set({ qs_prayer_log: log });
+      });
+    } catch {}
   }
 })();

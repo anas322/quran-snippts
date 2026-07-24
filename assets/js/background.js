@@ -5,6 +5,15 @@
  * adhan (azan) via an offscreen document (MV3 requirement).
  * ========================================================= */
 
+// MV3 service workers: importScripts() must be called synchronously at the
+// top level — it cannot be called from inside an async function. Load the
+// offline verse key list here so seedOfflineVerses() can read it later.
+try {
+  importScripts("assets/js/data/offline-verses.js");
+} catch (e) {
+  console.warn("[QS bg] importScripts failed", e);
+}
+
 const STORAGE_KEY = "qs_prefs";
 const AZAN_ACTIVE_KEY = "qs_azan_active";
 const PRAYER_KEYS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
@@ -235,6 +244,9 @@ async function firePrayer(prayerKey) {
     // Show in-page silence banner on ALL open https tabs.
     notifyAllTabs({ type: "qs-azan-started", prayerKey, prayerName: arName });
   }
+
+  // Schedule a prayer-confirmation nudge 10 minutes after the azan.
+  chrome.alarms.create(`qs-reminder-${prayerKey}`, { delayInMinutes: 10 });
 }
 
 // ---- Notify the current active tab (for the in-page silencer) ----------
@@ -448,8 +460,6 @@ async function seedOfflineVerses() {
       existing.verses.length > 0;
     if (fresh) return;
 
-    // Import the key list without ES modules (service worker friendly).
-    importScripts(chrome.runtime.getURL("assets/js/data/offline-verses.js"));
     const keys = self.QS_OFFLINE_VERSE_KEYS || [];
     if (!keys.length) return;
 
@@ -519,6 +529,27 @@ chrome.alarms.onAlarm.addListener((alarm) => {
       return;
     }
     firePrayer(match[1]);
+    return;
+  }
+
+  const reminderMatch = /^qs-reminder-(Fajr|Dhuhr|Asr|Maghrib|Isha)$/.exec(
+    alarm.name,
+  );
+  if (reminderMatch) {
+    // Same staleness guard: if the browser was asleep and the reminder fires
+    // much later than scheduled, skip it — the question is no longer relevant.
+    const lateMs = Date.now() - alarm.scheduledTime;
+    if (lateMs > 10 * 60 * 1000) {
+      console.info("[QS bg] skipping stale reminder", alarm.name);
+      return;
+    }
+    const key = reminderMatch[1];
+    const arName = PRAYER_NAMES_AR[key] || key;
+    notifyAllTabs({
+      type: "qs-prayer-reminder",
+      prayerKey: key,
+      prayerName: arName,
+    });
   }
 });
 

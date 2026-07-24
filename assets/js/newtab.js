@@ -413,28 +413,48 @@
     return `${API_BASE}/verses/by_key/${key}${verseQuery()}`;
   }
 
+  const DEFAULT_RECITER_ID = 7; // Mishari Alafasy — full Quran coverage
+
   async function fetchAudio(reciterId, verseKey) {
-    try {
+    const attempt = async (id) => {
       const res = await fetch(
-        `${API_BASE}/recitations/${reciterId}/by_ayah/${verseKey}?segments=true&fields=segments`,
+        `${API_BASE}/recitations/${id}/by_ayah/${verseKey}?segments=true&fields=segments`,
       );
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
       const file = data.audio_files?.[0];
-      if (file?.url) {
-        const rawUrl = file.url;
-        const resolvedUrl = /^https?:\/\//i.test(rawUrl)
-          ? rawUrl
-          : rawUrl.startsWith("//")
-            ? "https:" + rawUrl
-            : `${AUDIO_BASE}/${rawUrl}`;
-        return {
-          url: resolvedUrl,
-          segments: Array.isArray(file.segments) ? file.segments : [],
-        };
-      }
+      if (!file?.url) return null;
+      const rawUrl = file.url;
+      const resolvedUrl = /^https?:\/\//i.test(rawUrl)
+        ? rawUrl
+        : rawUrl.startsWith("//")
+          ? "https:" + rawUrl
+          : `${AUDIO_BASE}/${rawUrl}`;
+      return {
+        url: resolvedUrl,
+        segments: Array.isArray(file.segments) ? file.segments : [],
+      };
+    };
+
+    try {
+      const result = await attempt(reciterId);
+      if (result) return result;
     } catch (err) {
-      console.warn("[QS newtab] audio fetch failed", err);
+      // If the chosen reciter has no audio for this verse (404), fall back to
+      // the default reciter which has complete coverage, so playback still works.
+      if (reciterId !== DEFAULT_RECITER_ID) {
+        try {
+          console.info(
+            `[QS newtab] reciter ${reciterId} missing audio for ${verseKey}, falling back to default`,
+          );
+          const fallback = await attempt(DEFAULT_RECITER_ID);
+          if (fallback) return fallback;
+        } catch {
+          // Both failed — give up silently.
+        }
+      } else {
+        console.warn("[QS newtab] audio fetch failed", err);
+      }
     }
     return { url: null, segments: [] };
   }
