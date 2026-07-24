@@ -161,6 +161,17 @@
     "الناس",
   ];
 
+  // Resolve a quran.com audio path to a full URL.
+  // The API returns plain relative paths for most reciters but protocol-relative
+  // paths ("//mirrors.quranicaudio.com/...") for others. Blindly prepending
+  // AUDIO_BASE to a protocol-relative path creates a triple-slash URL that 404s.
+  function resolveAudioUrl(path) {
+    if (!path) return null;
+    if (/^https?:\/\//i.test(path)) return path; // already absolute
+    if (path.startsWith("//")) return "https:" + path; // protocol-relative
+    return `${AUDIO_BASE}/${path}`; // plain relative
+  }
+
   function toAr(n) {
     return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
   }
@@ -182,9 +193,7 @@
         ? (verse.translations[0].text || "").replace(/<[^>]+>/g, "").trim()
         : "";
     const audioUrl =
-      verse.audio && verse.audio.url
-        ? `${AUDIO_BASE}/${verse.audio.url}`
-        : null;
+      verse.audio && verse.audio.url ? resolveAudioUrl(verse.audio.url) : null;
     const segments =
       verse.audio && Array.isArray(verse.audio.segments)
         ? verse.audio.segments
@@ -849,11 +858,33 @@
           loadAyah(true).catch(() => {});
         }
       }
+
+      // Azan state changed — show or hide the mute banner reactively.
+      // This covers tabs already open when the azan starts/stops.
+      if (changes["qs_azan_active"]) {
+        const val = changes["qs_azan_active"].newValue;
+        if (val && val.prayerName) {
+          showAzanSilencer(val.prayerName);
+        } else {
+          hideAzanSilencer();
+        }
+      }
     });
   }
 
   // ---- Adhan silencer banner (top-right of the page) ---------------------
   let azanAutoHideTimer = null;
+
+  // On page load, check if the azan is already playing (e.g. the tab was
+  // opened after the prayer time fired, or the page was refreshed mid-azan).
+  if (chrome && chrome.storage && chrome.storage.local) {
+    chrome.storage.local.get(["qs_azan_active"], (data) => {
+      const active = data.qs_azan_active;
+      if (active && active.prayerName) {
+        showAzanSilencer(active.prayerName);
+      }
+    });
+  }
 
   function showAzanSilencer(prayerName) {
     hideAzanSilencer();

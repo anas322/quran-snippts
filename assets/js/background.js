@@ -6,6 +6,7 @@
  * ========================================================= */
 
 const STORAGE_KEY = "qs_prefs";
+const AZAN_ACTIVE_KEY = "qs_azan_active";
 const PRAYER_KEYS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 const PRAYER_NAMES_AR = {
   Fajr: "الفجر",
@@ -52,6 +53,36 @@ const AZAN_RECITERS = {
   turkey: {
     name: "الأذان التركي",
     url: "https://www.islamcan.com/audio/adhan/azan5.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  abdulbasit: {
+    name: "عبد الباسط عبد الصمد",
+    url: "https://www.islamcan.com/audio/adhan/azan7.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  saad: {
+    name: "سعد الغامدي",
+    url: "https://www.islamcan.com/audio/adhan/azan8.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  aqsa: {
+    name: "المسجد الأقصى",
+    url: "https://www.islamcan.com/audio/adhan/azan9.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  kuwait: {
+    name: "الأذان الكويتي",
+    url: "https://www.islamcan.com/audio/adhan/azan10.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  azhar: {
+    name: "الأزهر الشريف",
+    url: "https://www.islamcan.com/audio/adhan/azan11.mp3",
+    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
+  },
+  nayef: {
+    name: "نايف الصحفي",
+    url: "https://www.islamcan.com/audio/adhan/azan12.mp3",
     fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
   },
 };
@@ -192,8 +223,17 @@ async function firePrayer(prayerKey) {
     } catch (err) {
       console.warn("[QS bg] azan playback failed", err);
     }
-    // Show in-page silence banner on the currently active tab.
-    notifyActiveTab({ type: "qs-azan-started", prayerKey, prayerName: arName });
+    // Persist azan state so any tab that loads while the azan is playing
+    // can pick it up and show the mute banner immediately.
+    chrome.storage.local.set({
+      [AZAN_ACTIVE_KEY]: {
+        prayerKey,
+        prayerName: arName,
+        startedAt: Date.now(),
+      },
+    });
+    // Show in-page silence banner on ALL open https tabs.
+    notifyAllTabs({ type: "qs-azan-started", prayerKey, prayerName: arName });
   }
 }
 
@@ -307,6 +347,8 @@ async function playAzan(prayerKey, prefs) {
 }
 
 async function stopAzan() {
+  // Clear persisted azan state so newly opened tabs don't show a stale banner.
+  chrome.storage.local.remove([AZAN_ACTIVE_KEY]);
   // Always tell any active tab to hide its silence banner.
   notifyAllTabs({ type: "qs-azan-stopped" });
   if (!(await hasOffscreenDocument())) return;
@@ -462,6 +504,20 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
   const match = /^qs-prayer-(Fajr|Dhuhr|Asr|Maghrib|Isha)$/.exec(alarm.name);
   if (match) {
+    // If the alarm fires more than 10 minutes late (e.g. the browser or the
+    // system was asleep and Chrome is replaying missed alarms on wake-up),
+    // skip the azan — it would be disruptive and incorrect to play it late.
+    const lateMs = Date.now() - alarm.scheduledTime;
+    if (lateMs > 10 * 60 * 1000) {
+      console.info(
+        "[QS bg] skipping stale alarm",
+        alarm.name,
+        "— fired",
+        Math.round(lateMs / 60000),
+        "min late (browser was likely sleeping)",
+      );
+      return;
+    }
     firePrayer(match[1]);
   }
 });

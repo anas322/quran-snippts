@@ -422,8 +422,14 @@
       const data = await res.json();
       const file = data.audio_files?.[0];
       if (file?.url) {
+        const rawUrl = file.url;
+        const resolvedUrl = /^https?:\/\//i.test(rawUrl)
+          ? rawUrl
+          : rawUrl.startsWith("//")
+            ? "https:" + rawUrl
+            : `${AUDIO_BASE}/${rawUrl}`;
         return {
-          url: `${AUDIO_BASE}/${file.url}`,
+          url: resolvedUrl,
           segments: Array.isArray(file.segments) ? file.segments : [],
         };
       }
