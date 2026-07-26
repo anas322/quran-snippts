@@ -20,6 +20,7 @@
     azanEnabled: true,
     notificationsEnabled: true,
     azanReciter: "makkah",
+    prayerReminderEnabled: true,
   };
 
   const RECITERS = [
@@ -415,6 +416,7 @@
   const prayerHint = document.getElementById("qs-prayer-hint");
   const notifyToggle = document.getElementById("qs-notify");
   const azanToggle = document.getElementById("qs-azan");
+  const reminderToggle = document.getElementById("qs-reminder");
   const azanReciterSel = document.getElementById("qs-azan-reciter");
   const testAzanBtn = document.getElementById("qs-test-azan");
   const stopAzanBtn = document.getElementById("qs-stop-azan");
@@ -556,6 +558,8 @@
     if (notifyToggle)
       notifyToggle.checked = prefs.notificationsEnabled !== false;
     if (azanToggle) azanToggle.checked = prefs.azanEnabled !== false;
+    if (reminderToggle)
+      reminderToggle.checked = prefs.prayerReminderEnabled !== false;
     if (azanReciterSel) azanReciterSel.value = prefs.azanReciter || "makkah";
 
     // Country + city dropdowns. Fall back to Egypt/Cairo when nothing
@@ -612,6 +616,12 @@
           chrome.runtime.sendMessage({ type: "qs-stop-azan" });
         } catch {}
       }
+      flashSaved();
+    });
+  }
+  if (reminderToggle) {
+    reminderToggle.addEventListener("change", async () => {
+      await setPrefs({ prayerReminderEnabled: reminderToggle.checked });
       flashSaved();
     });
   }

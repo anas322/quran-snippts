@@ -1048,7 +1048,7 @@
   height: 3px;
   background: rgba(16, 185, 129, 0.55);
   transform-origin: right;
-  animation: qs-reminder-countdown 4s linear forwards;
+  animation: qs-reminder-countdown 12s linear forwards;
 }
 @keyframes qs-reminder-countdown {
   from {

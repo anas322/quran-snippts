@@ -16,6 +16,7 @@ try {
 
 const STORAGE_KEY = "qs_prefs";
 const AZAN_ACTIVE_KEY = "qs_azan_active";
+const REMINDER_ACTIVE_KEY = "qs_reminder_active";
 const PRAYER_KEYS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 const PRAYER_NAMES_AR = {
   Fajr: "الفجر",
@@ -245,8 +246,24 @@ async function firePrayer(prayerKey) {
     notifyAllTabs({ type: "qs-azan-started", prayerKey, prayerName: arName });
   }
 
-  // Schedule a prayer-confirmation nudge 10 minutes after the azan.
-  chrome.alarms.create(`qs-reminder-${prayerKey}`, { delayInMinutes: 10 });
+  // Schedule a prayer-confirmation nudge 10 minutes after the azan, if enabled.
+  if (prefs.prayerReminderEnabled !== false) {
+    chrome.alarms.create(`qs-reminder-${prayerKey}`, { delayInMinutes: 10 });
+  }
+}
+
+// ---- Prayer-confirmation reminder (fires 10 min after azan) ------------
+async function fireReminder(prayerKey) {
+  const prefs = await getPrefs();
+  if (prefs.prayerReminderEnabled === false) return;
+  const arName = PRAYER_NAMES_AR[prayerKey] || prayerKey;
+  const payload = { prayerKey, prayerName: arName, firedAt: Date.now() };
+  // Persist so the newtab page and any late-loading content-script pick it up.
+  chrome.storage.local.set({ [REMINDER_ACTIVE_KEY]: payload });
+  // Auto-clear after 13 s (the banner shows for 12 s).
+  setTimeout(() => chrome.storage.local.remove([REMINDER_ACTIVE_KEY]), 13000);
+  // Also send a direct message to any already-open https tabs.
+  notifyAllTabs({ type: "qs-prayer-reminder", prayerKey, prayerName: arName });
 }
 
 // ---- Notify the current active tab (for the in-page silencer) ----------
@@ -536,20 +553,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     alarm.name,
   );
   if (reminderMatch) {
-    // Same staleness guard: if the browser was asleep and the reminder fires
-    // much later than scheduled, skip it — the question is no longer relevant.
+    // Same staleness guard as prayer alarms.
     const lateMs = Date.now() - alarm.scheduledTime;
     if (lateMs > 10 * 60 * 1000) {
       console.info("[QS bg] skipping stale reminder", alarm.name);
       return;
     }
-    const key = reminderMatch[1];
-    const arName = PRAYER_NAMES_AR[key] || key;
-    notifyAllTabs({
-      type: "qs-prayer-reminder",
-      prayerKey: key,
-      prayerName: arName,
-    });
+    fireReminder(reminderMatch[1]);
   }
 });
 

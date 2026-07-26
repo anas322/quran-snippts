@@ -874,6 +874,16 @@
           hideAzanSilencer();
         }
       }
+
+      // Reminder state changed — show banner on already-open tabs.
+      if (changes["qs_reminder_active"]) {
+        const val = changes["qs_reminder_active"].newValue;
+        if (val && val.prayerName) {
+          showPrayerReminder(val.prayerKey || "", val.prayerName);
+        } else {
+          hidePrayerReminder();
+        }
+      }
     });
   }
 
@@ -883,12 +893,20 @@
   // On page load, check if the azan is already playing (e.g. the tab was
   // opened after the prayer time fired, or the page was refreshed mid-azan).
   if (chrome && chrome.storage && chrome.storage.local) {
-    chrome.storage.local.get(["qs_azan_active"], (data) => {
-      const active = data.qs_azan_active;
-      if (active && active.prayerName) {
-        showAzanSilencer(active.prayerName);
-      }
-    });
+    chrome.storage.local.get(
+      ["qs_azan_active", "qs_reminder_active"],
+      (data) => {
+        const active = data.qs_azan_active;
+        if (active && active.prayerName) {
+          showAzanSilencer(active.prayerName);
+        }
+        // Show reminder if it fired within the last 4 s and the tab just loaded.
+        const rem = data.qs_reminder_active;
+        if (rem && rem.prayerName && Date.now() - (rem.firedAt || 0) < 4000) {
+          showPrayerReminder(rem.prayerKey || "", rem.prayerName);
+        }
+      },
+    );
   }
 
   function showAzanSilencer(prayerName) {
@@ -1024,9 +1042,9 @@
       });
     }
 
-    // Auto-dismiss after 4 seconds.
+    // Auto-dismiss after 12 seconds.
     clearTimeout(reminderAutoHideTimer);
-    reminderAutoHideTimer = setTimeout(hidePrayerReminder, 4000);
+    reminderAutoHideTimer = setTimeout(hidePrayerReminder, 12000);
   }
 
   function hidePrayerReminder() {
