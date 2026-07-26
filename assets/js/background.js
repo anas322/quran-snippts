@@ -8,8 +8,10 @@
 // MV3 service workers: importScripts() must be called synchronously at the
 // top level — it cannot be called from inside an async function. Load the
 // offline verse key list here so seedOfflineVerses() can read it later.
+// Path is relative to THIS file (assets/js/background.js), so data/ is
+// one directory level down — NOT assets/js/data/ which would double the prefix.
 try {
-  importScripts("assets/js/data/offline-verses.js");
+  importScripts("data/offline-verses.js");
 } catch (e) {
   console.warn("[QS bg] importScripts failed", e);
 }

@@ -1523,6 +1523,390 @@
   setInterval(loadPrayer, 60 * 1000);
   setInterval(updateCountdownRing, 1000);
 
+  // ═══════ SHORTCUTS STRIP ═══════════════════════════════════
+  // Storage keys
+  const CUSTOM_LINKS_KEY = "qs_custom_links"; // [{url, name}] max 50
+
+  // ── Favicon helpers ────────────────────────────────────────
+  function faviconUrl(url) {
+    try {
+      const origin = new URL(url).origin;
+      // Use Google's public favicon service as the primary source.
+      return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(origin)}&sz=32`;
+    } catch {
+      return null;
+    }
+  }
+
+  function shortLabel(url, name) {
+    if (name && name.trim()) return name.trim();
+    try {
+      const h = new URL(url).hostname;
+      return h.replace(/^www\./, "");
+    } catch {
+      return url.slice(0, 20);
+    }
+  }
+
+  // ── Build a single shortcut pill DOM element ───────────────
+  // ── Build one dock icon element ────────────────────────────
+  function makePill({ url, label, isCustom, onRemove }) {
+    const a = document.createElement("a");
+    a.className = "nt__sc";
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.title = label;
+
+    // Icon circle
+    const iconWrap = document.createElement("span");
+    iconWrap.className = "nt__sc__icon";
+    const fav = faviconUrl(url);
+    if (fav) {
+      const img = document.createElement("img");
+      img.src = fav;
+      img.alt = "";
+      img.loading = "lazy";
+      img.addEventListener("error", () => {
+        img.replaceWith(document.createTextNode(label.charAt(0).toUpperCase()));
+      });
+      iconWrap.appendChild(img);
+    } else {
+      iconWrap.textContent = label.charAt(0).toUpperCase();
+    }
+
+    // Label below icon
+    const labelSpan = document.createElement("span");
+    labelSpan.className = "nt__sc__label";
+    labelSpan.textContent = label;
+
+    a.appendChild(iconWrap);
+    a.appendChild(labelSpan);
+
+    // Delete button for custom links
+    if (isCustom && onRemove) {
+      const del = document.createElement("button");
+      del.className = "nt__sc__del";
+      del.type = "button";
+      del.setAttribute("aria-label", "حذف");
+      del.textContent = "×";
+      del.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onRemove();
+      });
+      a.appendChild(del);
+    }
+
+    return a;
+  }
+
+  // ── Load and render the dock ───────────────────────────────
+  async function loadShortcuts() {
+    const container = document.getElementById("nt-shortcuts-inner");
+    if (!container) return;
+    container.innerHTML = "";
+
+    // 1. Top-5 most-visited sites
+    const topSites = await getTopSites();
+    topSites.slice(0, 5).forEach(({ url, title }) => {
+      container.appendChild(
+        makePill({ url, label: shortLabel(url, title), isCustom: false }),
+      );
+    });
+
+    // 2. Divider between auto and custom groups
+    const customLinks = await getCustomLinks();
+    if (topSites.length > 0 && customLinks.length > 0) {
+      const div = document.createElement("span");
+      div.className = "nt__sc-divider";
+      container.appendChild(div);
+    }
+
+    // 3. Custom links
+    customLinks.forEach(({ url, name }, idx) => {
+      container.appendChild(
+        makePill({
+          url,
+          label: shortLabel(url, name),
+          isCustom: true,
+          onRemove: () => removeCustomLink(idx),
+        }),
+      );
+    });
+
+    // 4. "Add link" dock icon
+    if (customLinks.length < 50) {
+      const addBtn = document.createElement("button");
+      addBtn.className = "nt__sc-add";
+      addBtn.type = "button";
+      addBtn.setAttribute("aria-label", "إضافة رابط");
+      addBtn.innerHTML = `
+        <span class="nt__sc-add__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </span>
+        <span class="nt__sc-add__label">إضافة</span>`;
+      addBtn.addEventListener("click", openAddModal);
+      container.appendChild(addBtn);
+    }
+
+    // 5. Apply dock magnification to newly rendered items
+    initDockMagnify(container);
+  }
+
+  // ── macOS-style dock magnification ─────────────────────────
+  // On mousemove, each icon scales proportionally to how close the cursor
+  // is. Items directly under the cursor scale the most (SCALE_MAX),
+  // neighbours scale less, and distant items return to 1.
+  function initDockMagnify(container) {
+    const SCALE_MAX = 1.55; // hovered item
+    const SCALE_MID = 1.25; // ±1 neighbour
+    const SCALE_NEAR = 1.1; // ±2 neighbours
+    const LIFT_MAX = -8; // translateY (px) — tuned for 30 px icons
+    const INFLUENCE = 80; // pixel radius of influence
+
+    function applyMagnify(mouseX) {
+      const items = [...container.querySelectorAll(".nt__sc, .nt__sc-add")];
+      items.forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        const center = rect.left + rect.width / 2;
+        const dist = Math.abs(mouseX - center);
+        let scale = 1;
+        let lift = 0;
+        if (dist < INFLUENCE) {
+          const t = 1 - dist / INFLUENCE; // 0..1, 1 = directly under cursor
+          scale = 1 + (SCALE_MAX - 1) * t;
+          lift = LIFT_MAX * t;
+        }
+        el.style.transform = `scale(${scale.toFixed(3)}) translateY(${lift.toFixed(1)}px)`;
+      });
+    }
+
+    function resetMagnify() {
+      container.querySelectorAll(".nt__sc, .nt__sc-add").forEach((el) => {
+        el.style.transform = "";
+      });
+    }
+
+    // Remove any previous listener before re-attaching (on re-renders).
+    if (container._dockMouseMove) {
+      container.removeEventListener("mousemove", container._dockMouseMove);
+      container.removeEventListener("mouseleave", container._dockMouseLeave);
+    }
+    container._dockMouseMove = (e) => applyMagnify(e.clientX);
+    container._dockMouseLeave = resetMagnify;
+    container.addEventListener("mousemove", container._dockMouseMove);
+    container.addEventListener("mouseleave", container._dockMouseLeave);
+  }
+
+  // ── Top-5 most-visited sites from real browser history ────
+  // chrome.topSites only returns Chrome's curated NTP list (can be 1 item).
+  // chrome.history gives us the ACTUAL visit counts — we aggregate by
+  // hostname over the last 30 days and pick the top 5.
+  const SKIP_URL =
+    /^(chrome|chrome-extension|about|edge|brave|vivaldi|moz-extension|newtab):\/\//i;
+
+  async function getTopSites() {
+    return new Promise((resolve) => {
+      // Primary: chrome.history (requires "history" permission).
+      if (chrome.history && chrome.history.search) {
+        const since = Date.now() - 30 * 24 * 60 * 60 * 1000; // last 30 days
+        chrome.history.search(
+          { text: "", maxResults: 1000, startTime: since },
+          (items) => {
+            if (chrome.runtime.lastError) {
+              console.warn(
+                "[QS] history API error:",
+                chrome.runtime.lastError.message,
+              );
+              fallbackToTopSites(resolve);
+              return;
+            }
+            // Aggregate visit counts by hostname.
+            const map = new Map(); // hostname → {url, title, count}
+            for (const item of items || []) {
+              if (!item.url || SKIP_URL.test(item.url)) continue;
+              let hostname;
+              try {
+                hostname = new URL(item.url).hostname;
+              } catch {
+                continue;
+              }
+              if (!hostname || hostname === location.hostname) continue;
+              if (!map.has(hostname)) {
+                // Store the root URL (origin) for the favicon and link.
+                let rootUrl;
+                try {
+                  rootUrl = new URL(item.url).origin + "/";
+                } catch {
+                  rootUrl = item.url;
+                }
+                map.set(hostname, {
+                  url: rootUrl,
+                  title: item.title || hostname,
+                  count: 0,
+                });
+              }
+              map.get(hostname).count += item.visitCount || 1;
+            }
+            const top5 = [...map.values()]
+              .sort((a, b) => b.count - a.count)
+              .slice(0, 5)
+              .map(({ url, title }) => ({ url, title }));
+            resolve(top5);
+          },
+        );
+      } else {
+        // Fallback: chrome.topSites (the original API).
+        fallbackToTopSites(resolve);
+      }
+    });
+  }
+
+  function fallbackToTopSites(resolve) {
+    if (!chrome.topSites || !chrome.topSites.get) {
+      resolve([]);
+      return;
+    }
+    chrome.topSites.get((sites) => {
+      if (chrome.runtime.lastError) {
+        console.warn("[QS] topSites error:", chrome.runtime.lastError.message);
+        resolve([]);
+        return;
+      }
+      const filtered = (sites || [])
+        .filter((s) => s && s.url && !SKIP_URL.test(s.url))
+        .slice(0, 5);
+      resolve(filtered);
+    });
+  }
+
+  // ── Custom links CRUD ──────────────────────────────────────
+  async function getCustomLinks() {
+    return new Promise((res) =>
+      chrome.storage.local.get([CUSTOM_LINKS_KEY], (d) =>
+        res(d[CUSTOM_LINKS_KEY] || []),
+      ),
+    );
+  }
+
+  async function saveCustomLinks(links) {
+    return new Promise((res) =>
+      chrome.storage.local.set({ [CUSTOM_LINKS_KEY]: links }, res),
+    );
+  }
+
+  async function addCustomLink(url, name) {
+    const links = await getCustomLinks();
+    if (links.length >= 50) return false;
+    // Normalise URL
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    // Avoid duplicates by origin
+    try {
+      const origin = new URL(url).origin;
+      if (links.some((l) => new URL(l.url).origin === origin)) return "dup";
+    } catch {
+      return false;
+    }
+    links.push({ url, name: (name || "").trim() });
+    await saveCustomLinks(links);
+    return true;
+  }
+
+  async function removeCustomLink(idx) {
+    const links = await getCustomLinks();
+    links.splice(idx, 1);
+    await saveCustomLinks(links);
+    loadShortcuts();
+  }
+
+  // ── Add-link modal ─────────────────────────────────────────
+  function openAddModal() {
+    const overlay = document.getElementById("nt-link-overlay");
+    const urlInput = document.getElementById("nt-link-url");
+    const nameInput = document.getElementById("nt-link-name");
+    const hint = document.getElementById("nt-link-hint");
+    if (!overlay) return;
+    urlInput.value = "";
+    nameInput.value = "";
+    hint.textContent = "";
+    overlay.hidden = false;
+    urlInput.focus();
+  }
+
+  function closeAddModal() {
+    const overlay = document.getElementById("nt-link-overlay");
+    if (overlay) overlay.hidden = true;
+  }
+
+  document
+    .getElementById("nt-link-close")
+    ?.addEventListener("click", closeAddModal);
+  document
+    .getElementById("nt-link-cancel")
+    ?.addEventListener("click", closeAddModal);
+  document.getElementById("nt-link-overlay")?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeAddModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeAddModal();
+  });
+
+  document
+    .getElementById("nt-link-save")
+    ?.addEventListener("click", async () => {
+      const urlInput = document.getElementById("nt-link-url");
+      const nameInput = document.getElementById("nt-link-name");
+      const hint = document.getElementById("nt-link-hint");
+      let url = (urlInput.value || "").trim();
+      const name = (nameInput.value || "").trim();
+      if (!url) {
+        hint.textContent = "⚠ أدخل رابطًا صالحًا.";
+        urlInput.focus();
+        return;
+      }
+      const result = await addCustomLink(url, name);
+      if (result === "dup") {
+        hint.textContent = "⚠ هذا الموقع موجود بالفعل.";
+        return;
+      }
+      if (!result) {
+        hint.textContent = "⚠ الرابط غير صالح أو الحد الأقصى (٥٠) مكتمل.";
+        return;
+      }
+      closeAddModal();
+      loadShortcuts();
+    });
+
+  // Allow submitting with Enter inside the modal
+  document.getElementById("nt-link-url")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") document.getElementById("nt-link-save")?.click();
+  });
+  document.getElementById("nt-link-name")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") document.getElementById("nt-link-save")?.click();
+  });
+
+  // Boot
+  // Clear any stale top-sites cache from previous versions (it could be
+  // storing an empty array that would have been served for 24 h).
+  try {
+    chrome.storage.local.remove(["qs_top_sites_cache"]);
+  } catch {}
+  loadShortcuts();
+
+  // Refresh button — always fetches fresh from Chrome's visit DB (instant, no cache).
+  document
+    .getElementById("nt-sc-refresh")
+    ?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      btn.classList.add("spinning");
+      await loadShortcuts();
+      setTimeout(() => btn.classList.remove("spinning"), 620);
+    });
+
   // ── Live-reload when popup settings change ─────────────────
   // Any change saved from the popup is immediately reflected in
   // this open new-tab page without requiring a page reload.

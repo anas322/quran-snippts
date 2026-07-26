@@ -17,7 +17,9 @@
     "alarms",
     "notifications",
     "offscreen",
-    "sidePanel"
+    "sidePanel",
+    "topSites",
+    "history"
   ],
 
   "host_permissions": [

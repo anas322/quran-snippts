@@ -17,6 +17,34 @@
     </div>
 
     <div class="nt">
+      <!-- ═══════ SHORTCUTS DOCK ═══════ (first line of the page) -->
+      <nav class="nt__dock" aria-label="روابط سريعة">
+        <div class="nt__dock-inner" id="nt-shortcuts-inner">
+          <!-- JS renders items -->
+        </div>
+        <button
+          class="nt__dock-refresh"
+          id="nt-sc-refresh"
+          type="button"
+          title="تحديث"
+          aria-label="تحديث المواقع الأكثر زيارة"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+            <path d="M21 3v5h-5" />
+            <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+            <path d="M3 21v-5h5" />
+          </svg>
+        </button>
+      </nav>
       <!-- ═══════ TOP BAR: Logo · Banner · Streak ═════════ -->
       <header class="nt__topbar">
         <div class="nt__brand">
@@ -350,6 +378,110 @@
           </select>
         </label>
       </footer>
+    </div>
+
+    <!-- ═══════ ADD-LINK MODAL ═════════ -->
+    <div class="nt__link-overlay" id="nt-link-overlay" hidden>
+      <div
+        class="nt__link-card"
+        role="dialog"
+        aria-labelledby="nt-link-heading"
+      >
+        <h3 class="nt__link-heading" id="nt-link-heading">إضافة رابط سريع</h3>
+        <input
+          id="nt-link-url"
+          class="nt__link-input"
+          type="url"
+          dir="ltr"
+          placeholder="https://example.com"
+          autocomplete="url"
+        />
+        <input
+          id="nt-link-title"
+          class="nt__link-input"
+          type="text"
+          dir="auto"
+          placeholder="الاسم (اختياري)"
+        />
+        <div class="nt__link-actions">
+          <button
+            type="button"
+            class="nt__link-btn nt__link-btn--cancel"
+            id="nt-link-cancel"
+          >
+            إلغاء
+          </button>
+          <button
+            type="button"
+            class="nt__link-btn nt__link-btn--save"
+            id="nt-link-save"
+          >
+            إضافة
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════ Add-link modal ═════════ -->
+    <div class="nt__link-overlay" id="nt-link-overlay" hidden>
+      <div class="nt__link-modal" role="dialog" aria-labelledby="nt-link-title">
+        <button
+          class="nt__link-modal__close"
+          id="nt-link-close"
+          type="button"
+          aria-label="إغلاق"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            width="16"
+            height="16"
+          >
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+        <h2 class="nt__link-modal__title" id="nt-link-title">إضافة رابط</h2>
+        <div class="nt__link-field">
+          <label class="nt__link-label" for="nt-link-url">الرابط (URL)</label>
+          <input
+            class="nt__link-input"
+            id="nt-link-url"
+            type="url"
+            placeholder="https://example.com"
+            autocomplete="url"
+            spellcheck="false"
+          />
+        </div>
+        <div class="nt__link-field">
+          <label class="nt__link-label" for="nt-link-name"
+            >الاسم (اختياري)</label
+          >
+          <input
+            class="nt__link-input"
+            id="nt-link-name"
+            type="text"
+            placeholder="اسم الموقع"
+            maxlength="30"
+          />
+        </div>
+        <div class="nt__link-actions">
+          <button class="nt__link-btn" type="button" id="nt-link-cancel">
+            إلغاء
+          </button>
+          <button
+            class="nt__link-btn nt__link-btn--primary"
+            type="button"
+            id="nt-link-save"
+          >
+            إضافة
+          </button>
+        </div>
+        <p class="nt__link-hint" id="nt-link-hint"></p>
+      </div>
     </div>
 
     <!-- ═══════ Weekly report modal ═════════ -->
