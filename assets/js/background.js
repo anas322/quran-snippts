@@ -34,69 +34,22 @@ const DEFAULT_PREFS = {
   calcMethod: 5,
   azanEnabled: true,
   notificationsEnabled: true,
-  azanReciter: "makkah",
+  azanReciter: "azan1",
 };
 
 const OFFSCREEN_PATH = "offscreen.html";
 
 // Available adhan recitations. Each entry has a normal URL and an
 // optional Fajr-specific URL (with "الصلاة خير من النوم").
+// stopAfter: seconds — audio stops after this many seconds so only
+// "الله اكبر الله اكبر" (the opening takbeer phrase) is heard.
+// Files live in assets/azan/ and are resolved via chrome.runtime.getURL().
 const AZAN_RECITERS = {
-  makkah: {
-    name: "الحرم المكي",
-    url: "https://www.islamcan.com/audio/adhan/azan2.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  madinah: {
-    name: "المدينة المنورة",
-    url: "https://www.islamcan.com/audio/adhan/azan4.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  alafasy: {
-    name: "مشاري العفاسي",
-    url: "https://www.islamcan.com/audio/adhan/azan1.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  egypt: {
-    name: "الأذان المصري",
-    url: "https://www.islamcan.com/audio/adhan/azan6.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  turkey: {
-    name: "الأذان التركي",
-    url: "https://www.islamcan.com/audio/adhan/azan5.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  abdulbasit: {
-    name: "عبد الباسط عبد الصمد",
-    url: "https://www.islamcan.com/audio/adhan/azan7.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  saad: {
-    name: "سعد الغامدي",
-    url: "https://www.islamcan.com/audio/adhan/azan8.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  aqsa: {
-    name: "المسجد الأقصى",
-    url: "https://www.islamcan.com/audio/adhan/azan9.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  kuwait: {
-    name: "الأذان الكويتي",
-    url: "https://www.islamcan.com/audio/adhan/azan10.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  azhar: {
-    name: "الأزهر الشريف",
-    url: "https://www.islamcan.com/audio/adhan/azan11.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  nayef: {
-    name: "نايف الصحفي",
-    url: "https://www.islamcan.com/audio/adhan/azan12.mp3",
-    fajr: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
+  azan1: { name: "أذان 1", url: "assets/azan/038-1.mp3", stopAfter: 15 },
+  azan2: { name: "أذان 2", url: "assets/azan/253116.mp3", stopAfter: 15 },
+  azan3: { name: "أذان 3", url: "assets/azan/457131.mp3", stopAfter: 15 },
+  azan4: { name: "أذان 4", url: "assets/azan/457296.mp3", stopAfter: 15 },
+  azan5: { name: "أذان 5", url: "assets/azan/458122.mp3", stopAfter: 15 },
 };
 
 // Google search queries used when the popup opens a fresh tab so the
@@ -235,6 +188,8 @@ async function firePrayer(prayerKey) {
     } catch (err) {
       console.warn("[QS bg] azan playback failed", err);
     }
+    const reciter = AZAN_RECITERS[prefs.azanReciter] || AZAN_RECITERS.azan1;
+    const duration = reciter.stopAfter || 60;
     // Persist azan state so any tab that loads while the azan is playing
     // can pick it up and show the mute banner immediately.
     chrome.storage.local.set({
@@ -242,10 +197,18 @@ async function firePrayer(prayerKey) {
         prayerKey,
         prayerName: arName,
         startedAt: Date.now(),
+        duration,
       },
     });
+    // Authoritative cleanup — clears storage and hides banner in all tabs.
+    setTimeout(() => stopAzan(), duration * 1000);
     // Show in-page silence banner on ALL open https tabs.
-    notifyAllTabs({ type: "qs-azan-started", prayerKey, prayerName: arName });
+    notifyAllTabs({
+      type: "qs-azan-started",
+      prayerKey,
+      prayerName: arName,
+      duration,
+    });
   }
 
   // Schedule a prayer-confirmation nudge 10 minutes after the azan, if enabled.
@@ -358,8 +321,12 @@ async function ensureOffscreen() {
 async function playAzan(prayerKey, prefs) {
   await ensureOffscreen();
   const p = prefs || (await getPrefs());
-  const reciter = AZAN_RECITERS[p.azanReciter] || AZAN_RECITERS.makkah;
-  const url = prayerKey === "Fajr" && reciter.fajr ? reciter.fajr : reciter.url;
+  const reciter = AZAN_RECITERS[p.azanReciter] || AZAN_RECITERS.azan1;
+  // Resolve local extension paths; external http URLs pass through as-is.
+  const rawUrl = reciter.url;
+  const url = rawUrl.startsWith("http")
+    ? rawUrl
+    : chrome.runtime.getURL(rawUrl);
   console.info(
     "[QS bg] azan →",
     prayerKey,
@@ -369,7 +336,13 @@ async function playAzan(prayerKey, prefs) {
     url,
   );
   chrome.runtime.sendMessage(
-    { target: "offscreen", type: "qs-play-azan", url, prayerKey },
+    {
+      target: "offscreen",
+      type: "qs-play-azan",
+      url,
+      prayerKey,
+      stopAfter: reciter.stopAfter,
+    },
     () => {
       // Swallow "receiving end does not exist" — offscreen may still be booting.
       void chrome.runtime.lastError;
@@ -593,6 +566,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "qs-stop-azan") {
     stopAzan().then(() => sendResponse({ ok: true }));
     return true;
+  }
+  if (msg.type === "qs-azan-auto-ended") {
+    stopAzan();
+    return;
   }
   if (msg.type === "qs-open-verse-tab") {
     openVerseTab().then(() => sendResponse({ ok: true }));

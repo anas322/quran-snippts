@@ -818,7 +818,10 @@
         return true;
       }
       if (msg.type === "qs-azan-started") {
-        showAzanSilencer(msg.prayerName || "الصلاة");
+        showAzanSilencer(
+          msg.prayerName || "الصلاة",
+          (msg.duration || 60) * 1000,
+        );
         sendResponse && sendResponse({ ok: true });
         return;
       }
@@ -869,7 +872,12 @@
       if (changes["qs_azan_active"]) {
         const val = changes["qs_azan_active"].newValue;
         if (val && val.prayerName) {
-          showAzanSilencer(val.prayerName);
+          const elapsed = Date.now() - (val.startedAt || 0);
+          const remainingMs = Math.max(
+            0,
+            (val.duration || 60) * 1000 - elapsed,
+          );
+          if (remainingMs > 0) showAzanSilencer(val.prayerName, remainingMs);
         } else {
           hideAzanSilencer();
         }
@@ -898,7 +906,13 @@
       (data) => {
         const active = data.qs_azan_active;
         if (active && active.prayerName) {
-          showAzanSilencer(active.prayerName);
+          const elapsed = Date.now() - (active.startedAt || 0);
+          const remainingMs = Math.max(
+            0,
+            (active.duration || 60) * 1000 - elapsed,
+          );
+          // Only show banner if the azan hasn't already finished.
+          if (remainingMs > 0) showAzanSilencer(active.prayerName, remainingMs);
         }
         // Show reminder if it fired within the last 4 s and the tab just loaded.
         const rem = data.qs_reminder_active;
@@ -909,7 +923,7 @@
     );
   }
 
-  function showAzanSilencer(prayerName) {
+  function showAzanSilencer(prayerName, remainingMs) {
     hideAzanSilencer();
     const root = document.createElement("div");
     root.id = AZAN_BANNER_ID;
@@ -967,10 +981,9 @@
       close.addEventListener("click", () => hideAzanSilencer());
     }
 
-    // Auto-hide the banner after ~5 minutes even if the user never
-    // touches it, so it doesn't linger forever.
+    // Auto-hide once the azan audio is expected to have finished.
     clearTimeout(azanAutoHideTimer);
-    azanAutoHideTimer = setTimeout(hideAzanSilencer, 5 * 60 * 1000);
+    azanAutoHideTimer = setTimeout(hideAzanSilencer, remainingMs || 60 * 1000);
   }
 
   function hideAzanSilencer() {

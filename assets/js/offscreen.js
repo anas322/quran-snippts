@@ -52,7 +52,7 @@
     });
   }
 
-  async function play(url) {
+  async function play(url, stopAfter) {
     if (!url) return;
     stop();
     console.info("[QS offscreen] playing", url);
@@ -78,6 +78,27 @@
     a.addEventListener("error", () =>
       console.warn("[QS offscreen] audio error", a.error, "url:", url),
     );
+
+    // Stop after `stopAfter` seconds so only "الله اكبر الله اكبر" plays.
+    if (stopAfter && stopAfter > 0) {
+      a.addEventListener("timeupdate", () => {
+        if (a.currentTime >= stopAfter) {
+          a.pause();
+          if (current === a) {
+            if (currentBlobUrl) {
+              try {
+                URL.revokeObjectURL(currentBlobUrl);
+              } catch {}
+              currentBlobUrl = null;
+            }
+            current = null;
+          }
+          try {
+            chrome.runtime.sendMessage({ type: "qs-azan-auto-ended" });
+          } catch {}
+        }
+      });
+    }
     a.addEventListener("ended", () => {
       if (current === a) {
         if (currentBlobUrl) {
@@ -85,6 +106,9 @@
           currentBlobUrl = null;
         }
         current = null;
+        try {
+          chrome.runtime.sendMessage({ type: "qs-azan-auto-ended" });
+        } catch {}
       }
     });
     current = a;
@@ -97,7 +121,7 @@
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || msg.target !== "offscreen") return;
     if (msg.type === "qs-play-azan" && msg.url) {
-      play(msg.url);
+      play(msg.url, msg.stopAfter);
       sendResponse && sendResponse({ ok: true });
     } else if (msg.type === "qs-stop-azan") {
       stop();

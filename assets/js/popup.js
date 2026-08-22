@@ -19,7 +19,7 @@
     calcMethod: 5,
     azanEnabled: true,
     notificationsEnabled: true,
-    azanReciter: "makkah",
+    azanReciter: "azan1",
     prayerReminderEnabled: true,
   };
 
@@ -62,17 +62,11 @@
 
   // Adhan recitations — keys must match AZAN_RECITERS in background.js.
   const AZAN_RECITERS = [
-    ["makkah", "الحرم المكي"],
-    ["madinah", "المدينة المنورة"],
-    ["alafasy", "مشاري العفاسي"],
-    ["egypt", "الأذان المصري"],
-    ["turkey", "الأذان التركي"],
-    ["abdulbasit", "عبد الباسط عبد الصمد"],
-    ["saad", "سعد الغامدي"],
-    ["aqsa", "المسجد الأقصى"],
-    ["kuwait", "الأذان الكويتي"],
-    ["azhar", "الأزهر الشريف"],
-    ["nayef", "نايف الصحفي"],
+    ["azan1", "أذان 1"],
+    ["azan2", "أذان 2"],
+    ["azan3", "أذان 3"],
+    ["azan4", "أذان 4"],
+    ["azan5", "أذان 5"],
   ];
 
   // ---- Countries & cities (MENA region) ----------------------------------
@@ -560,7 +554,7 @@
     if (azanToggle) azanToggle.checked = prefs.azanEnabled !== false;
     if (reminderToggle)
       reminderToggle.checked = prefs.prayerReminderEnabled !== false;
-    if (azanReciterSel) azanReciterSel.value = prefs.azanReciter || "makkah";
+    if (azanReciterSel) azanReciterSel.value = prefs.azanReciter || "azan1";
 
     // Country + city dropdowns. Fall back to Egypt/Cairo when nothing
     // useful was previously stored (e.g. existing users upgrading).

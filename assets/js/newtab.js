@@ -32,6 +32,7 @@
   const STREAK_KEY = "qs_streak";
   const HISTORY_KEY = "qs_history";
   const BG_THEME_KEY = "qs_bg_theme";
+  const UI_STYLE_KEY = "qs_ui_style";
   const LAST_VERSE_KEY = "qs_last_verse";
 
   const DEFAULT_PREFS = {
@@ -1307,6 +1308,22 @@
     const sel = $("nt-theme-select");
     if (sel && sel.value !== key) sel.value = key;
   }
+
+  function applyUiStyle(key) {
+    const k = key || "classic";
+    document.documentElement.setAttribute("data-ui-style", k);
+    const sel = $("nt-ui-style-select");
+    if (sel && sel.value !== k) sel.value = k;
+  }
+  function initUiStyle() {
+    if (!chrome?.storage?.local) {
+      applyUiStyle("classic");
+      return;
+    }
+    chrome.storage.local.get([UI_STYLE_KEY], (d) =>
+      applyUiStyle(d[UI_STYLE_KEY] || "classic"),
+    );
+  }
   function initBgTheme() {
     if (!chrome?.storage?.local) {
       applyBgTheme("minarets");
@@ -1356,15 +1373,11 @@
     const srcEl = $("nt-dua-source");
     const nextBtn = $("nt-dua-next");
     if (!textEl) return;
-    let seedOffset = 0;
+    let seedOffset = Math.floor(Math.random() * 100000);
     function render() {
       const hour = new Date().getHours();
       const contexts = self.QS_getDuaContexts(hour);
-      const day =
-        Math.floor(Date.now() / 86400000) +
-        contexts.join("").length +
-        seedOffset;
-      const dua = self.QS_pickDua(contexts, day);
+      const dua = self.QS_pickDua(contexts, seedOffset);
       if (catEl) catEl.textContent = dua.category;
       textEl.textContent = dua.text;
       if (srcEl) srcEl.textContent = "— " + dua.source;
@@ -1405,6 +1418,7 @@
   // ---- Boot --------------------------------------------------------------
   renderDate();
   initBgTheme();
+  initUiStyle();
   initStreak();
   initBanner();
   initDuaCard();
@@ -1519,6 +1533,15 @@
     });
   }
 
+  const uiStyleSel = $("nt-ui-style-select");
+  if (uiStyleSel) {
+    uiStyleSel.addEventListener("change", () => {
+      applyUiStyle(uiStyleSel.value);
+      if (chrome?.storage?.local)
+        chrome.storage.local.set({ [UI_STYLE_KEY]: uiStyleSel.value });
+    });
+  }
+
   // Refresh prayer timings once a minute; tick the countdown ring once a second.
   setInterval(loadPrayer, 60 * 1000);
   setInterval(updateCountdownRing, 1000);
@@ -1526,6 +1549,14 @@
   // ═══════ SHORTCUTS STRIP ═══════════════════════════════════
   // Storage keys
   const CUSTOM_LINKS_KEY = "qs_custom_links"; // [{url, name}] max 50
+
+  // Always-visible pinned essentials (not editable by the user).
+  const ESSENTIAL_LINKS = [
+    { url: "https://www.youtube.com/", name: "YouTube" },
+    { url: "https://www.instagram.com/", name: "Instagram" },
+    { url: "https://slack.com/", name: "Slack" },
+    { url: "https://www.linkedin.com/", name: "LinkedIn" },
+  ];
 
   // ── Favicon helpers ────────────────────────────────────────
   function faviconUrl(url) {
@@ -1635,7 +1666,15 @@
       );
     });
 
-    // 4. "Add link" dock icon
+    // 4. Essential / pinned links
+    const essDiv = document.createElement("span");
+    essDiv.className = "nt__sc-divider";
+    container.appendChild(essDiv);
+    ESSENTIAL_LINKS.forEach(({ url, name }) => {
+      container.appendChild(makePill({ url, label: name, isCustom: false }));
+    });
+
+    // 5. "Add link" dock icon
     if (customLinks.length < 50) {
       const addBtn = document.createElement("button");
       addBtn.className = "nt__sc-add";
@@ -1917,6 +1956,9 @@
       // Background theme changed from the popup picker.
       if (changes[BG_THEME_KEY]) {
         applyBgTheme(changes[BG_THEME_KEY].newValue || "minarets");
+      }
+      if (changes[UI_STYLE_KEY]) {
+        applyUiStyle(changes[UI_STYLE_KEY].newValue || "classic");
       }
 
       // Main prefs changed (reciter, tafsir, translation, city…).
