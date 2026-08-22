@@ -64,14 +64,13 @@
       "resources": [
         "offscreen.html",
         "sidepanel.html",
-        "tasbih.html",
         "assets/js/offscreen.js",
         "assets/js/sidepanel.js",
-        "assets/js/tasbih.js",
         "assets/js/data/duas.js",
         "assets/js/data/offline-verses.js",
         "assets/images/icons/*",
-        "assets/images/background/*"
+        "assets/images/background/*",
+        "assets/azan/*"
       ],
       "matches": ["<all_urls>"]
     }
