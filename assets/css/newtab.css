@@ -469,8 +469,13 @@ button {
 .qs-word--marker {
   color: var(--accent);
 }
-.qs-word[data-tip-en]:hover::after {
-  content: attr(data-tip-tr) "\A" attr(data-tip-en);
+/* Words the Arabic source explains */
+.qs-word.has-meaning {
+  text-decoration: underline dotted 2px var(--accent);
+  text-underline-offset: 0.42em;
+}
+.qs-word[data-tip]:hover::after {
+  content: attr(data-tip);
   position: absolute;
   z-index: 5;
   bottom: calc(100% - 0.35em);
@@ -480,9 +485,12 @@ button {
   border-radius: 10px;
   background: var(--ink);
   color: #1c1712;
-  font: 500 13px/1.45 var(--ui);
-  white-space: pre;
-  direction: ltr;
+  font: 500 14px/1.7 var(--ui);
+  text-align: center;
+  white-space: pre-line;
+  width: max-content;
+  max-width: 300px;
+  unicode-bidi: plaintext;
   pointer-events: none;
 }
 .nt__ref-line {

@@ -623,3 +623,21 @@ body::before {
   font-size: 18px;
   filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.7));
 }
+
+/* Word-meaning language: hidden while word meanings are off */
+.pop-row[hidden] {
+  display: none;
+}
+#qs-wordlang-row {
+  flex-wrap: wrap;
+}
+.pop-row__note {
+  flex-basis: 100%;
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  opacity: 0.8;
+}
+.pop-row__note a {
+  color: inherit;
+}

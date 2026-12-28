@@ -204,6 +204,8 @@
       ? [...verse.words].sort((a, b) => (a.position || 0) - (b.position || 0))
       : [];
     const wordMap = new Map();
+    const showMeanings = prefs.wordByWord !== false;
+    const wordLang = prefs.wordLang || "ar"; // "ar" | "en" | "both"
 
     const verseEl = document.createElement("p");
     verseEl.className = "qs-toast__verse";
@@ -216,15 +218,18 @@
         span.className = isWord ? "qs-word" : "qs-word qs-word--marker";
         span.textContent = text;
         if (isWord) {
-          if (w.translation?.text) span.dataset.tipEn = w.translation.text;
-          if (w.transliteration?.text)
-            span.dataset.tipTr = w.transliteration.text;
+          if (showMeanings && wordLang !== "ar" && w.translation?.text)
+            span.dataset.tip = [w.transliteration?.text, w.translation.text]
+              .filter(Boolean)
+              .join("\n");
           wordMap.set(w.position || idx + 1, span);
         }
         verseEl.appendChild(span);
         if (idx < words.length - 1)
           verseEl.appendChild(document.createTextNode(" "));
       });
+      if (showMeanings && wordLang !== "en")
+        addArabicMeanings(verse.verse_key, verseEl);
     } else {
       verseEl.textContent = verse.text_uthmani || "";
     }
@@ -440,11 +445,9 @@
     let wordTipTarget = null;
 
     function showWordTip(span) {
-      const en = span.dataset.tipEn || "";
-      const tr = span.dataset.tipTr || "";
-      if (!en && !tr) return;
+      if (!span.dataset.tip) return;
       wordTipTarget = span;
-      wordTip.textContent = tr && en ? `${tr}\n${en}` : tr || en;
+      wordTip.textContent = span.dataset.tip;
       wordTip.hidden = false;
       positionWordTip(span);
       // Force reflow before adding the visible class so the CSS
@@ -470,7 +473,7 @@
     verseEl.addEventListener("mouseover", (e) => {
       const span = e.target.closest(".qs-word");
       if (!span || !verseEl.contains(span)) return;
-      if (!span.dataset.tipEn && !span.dataset.tipTr) return;
+      if (!span.dataset.tip) return;
       if (span === wordTipTarget) return;
       showWordTip(span);
     });
@@ -748,6 +751,23 @@
     }
   }
 
+  // Adds Arabic meanings to the words that have one, once the verse is shown.
+  async function addArabicMeanings(verseKey, verseEl) {
+    const spans = [
+      ...verseEl.querySelectorAll(".qs-word:not(.qs-word--marker)"),
+    ];
+    const list = await self.QS_arabicMeanings(
+      verseKey,
+      spans.map((s) => s.textContent),
+    );
+    for (const { start, end, phrase, meaning } of list)
+      for (const span of spans.slice(start, end + 1)) {
+        const ar = `${phrase}: ${meaning}`;
+        span.dataset.tip = span.dataset.tip ? `${ar}\n${span.dataset.tip}` : ar;
+        span.classList.add("qs-word--meaning");
+      }
+  }
+
   // Remove all verse toast roots (but NOT the azan silencer banner).
   function dismissAllVerseToasts() {
     document.querySelectorAll(".qs-root").forEach((el) => {
@@ -859,6 +879,7 @@
           n.reciterId !== o.reciterId ||
           n.showTranslation !== o.showTranslation ||
           n.wordByWord !== o.wordByWord ||
+          n.wordLang !== o.wordLang ||
           n.readAlong !== o.readAlong ||
           n.tafsirId !== o.tafsirId;
         if (shouldReload) {

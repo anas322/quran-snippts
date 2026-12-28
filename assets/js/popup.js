@@ -13,6 +13,7 @@
     theme: "all",
     tafsirId: 16,
     wordByWord: true,
+    wordLang: "ar", // "ar" | "en" | "both"
     readAlong: true,
     city: "Cairo",
     country: "EG",
@@ -402,6 +403,8 @@
   const readalongToggle = document.getElementById("qs-readalong");
   const showNowBtn = document.getElementById("qs-show-now");
   const status = document.getElementById("qs-status");
+  const wordLangSel = document.getElementById("qs-wordlang");
+  const wordLangRow = document.getElementById("qs-wordlang-row");
   const countrySel = document.getElementById("qs-country");
   const citySel = document.getElementById("qs-city");
   const methodSel = document.getElementById("qs-method");
@@ -548,6 +551,8 @@
     frequencySel.value = prefs.frequency;
     translationToggle.checked = !!prefs.showTranslation;
     wordbywordToggle.checked = !!prefs.wordByWord;
+    wordLangSel.value = prefs.wordLang;
+    wordLangRow.hidden = !prefs.wordByWord;
     readalongToggle.checked = !!prefs.readAlong;
     if (notifyToggle)
       notifyToggle.checked = prefs.notificationsEnabled !== false;
@@ -588,7 +593,12 @@
     flashSaved();
   });
   wordbywordToggle.addEventListener("change", async () => {
+    wordLangRow.hidden = !wordbywordToggle.checked;
     await setPrefs({ wordByWord: wordbywordToggle.checked });
+    flashSaved();
+  });
+  wordLangSel.addEventListener("change", async () => {
+    await setPrefs({ wordLang: wordLangSel.value });
     flashSaved();
   });
   readalongToggle.addEventListener("change", async () => {

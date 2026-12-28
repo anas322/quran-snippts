@@ -38,6 +38,7 @@
     showTranslation: true,
     theme: "all",
     wordByWord: true,
+    wordLang: "ar", // "ar" | "en" | "both"
     readAlong: true,
     city: "Cairo",
     country: "EG",
@@ -382,6 +383,7 @@
   const $ = (id) => document.getElementById(id);
 
   let shareData = null;
+  let onReciterChange = null; // set by the verse currently on screen
 
   // ---- Storage helpers ---------------------------------------------------
   function getPrefs() {
@@ -512,6 +514,24 @@
     }
   }
 
+  // Adds Arabic meanings to the words that have one. Runs after the verse
+  // is on screen, so a slow connection never delays the verse itself.
+  async function addArabicMeanings(verseKey, verseEl) {
+    const spans = [
+      ...verseEl.querySelectorAll(".qs-word:not(.qs-word--marker)"),
+    ];
+    const list = await self.QS_arabicMeanings(
+      verseKey,
+      spans.map((s) => s.textContent),
+    );
+    for (const { start, end, phrase, meaning } of list)
+      for (const span of spans.slice(start, end + 1)) {
+        const ar = `${phrase}: ${meaning}`;
+        span.dataset.tip = span.dataset.tip ? `${ar}\n${span.dataset.tip}` : ar;
+        span.classList.add("has-meaning");
+      }
+  }
+
   // ---- Verse card render -------------------------------------------------
   function renderVerse(target, verse, prefs) {
     const verseKey = verse.verse_key;
@@ -547,15 +567,17 @@
         });
         span.style.setProperty("--i", Math.min(idx, 24));
         if (isWord) {
-          if (w.translation?.text) span.dataset.tipEn = w.translation.text;
-          if (w.transliteration?.text)
-            span.dataset.tipTr = w.transliteration.text;
+          if (prefs.wordLang !== "ar" && w.translation?.text)
+            span.dataset.tip = [w.transliteration?.text, w.translation.text]
+              .filter(Boolean)
+              .join("\n");
           wordMap.set(w.position || idx + 1, span);
         }
         verseEl.appendChild(span);
         if (idx < words.length - 1)
           verseEl.appendChild(document.createTextNode(" "));
       });
+      if (prefs.wordLang !== "en") addArabicMeanings(verseKey, verseEl);
     } else {
       verseEl = el("p", {
         class: "nt__verse",
@@ -766,7 +788,44 @@
       timeLabel.textContent = `${cur} / ${dur}`;
     }
 
-    playBtn.addEventListener("click", async () => {
+    // Fetches this verse in the currently chosen reciter's voice. If the
+    // reciter changes again mid-load, only the latest request takes effect.
+    let loadId = 0;
+    async function loadAudio(autoplay) {
+      const id = ++loadId;
+      const label = playBtn.querySelector("span");
+      playBtn.disabled = true;
+      if (label) label.textContent = "جاري التحميل…";
+      const currentPrefs = await getPrefs();
+      const reciter = currentPrefs.reciterId || DEFAULT_PREFS.reciterId;
+      const result = await fetchAudio(reciter, verseKey);
+      if (id !== loadId) return;
+      playBtn.disabled = false;
+      if (label) label.textContent = "استماع";
+      if (!result.url || !playBtn.isConnected) return;
+      segments = result.segments;
+      audioEl.src = result.url;
+      audioLoaded = true;
+      player.hidden = false;
+      fitVerse();
+      if (autoplay) audioEl.play().catch(() => {});
+    }
+
+    // Called when the reciter is changed in the settings.
+    onReciterChange = () => {
+      const loading = playBtn.disabled;
+      if (!audioLoaded && !loading) return; // next click loads the new voice
+      const resume = loading || !audioEl.paused;
+      audioEl.pause();
+      audioLoaded = false;
+      if (activeWord != null) {
+        wordMap.get(activeWord)?.classList.remove("qs-word--active");
+        activeWord = null;
+      }
+      if (resume || !player.hidden) loadAudio(resume);
+    };
+
+    playBtn.addEventListener("click", () => {
       // If we've already loaded the audio, just toggle the player.
       if (audioLoaded) {
         player.hidden = false;
@@ -774,21 +833,7 @@
         if (audioEl.paused) audioEl.play().catch(() => {});
         return;
       }
-      playBtn.disabled = true;
-      const label = playBtn.querySelector("span");
-      if (label) label.textContent = "جاري التحميل…";
-      const currentPrefs = await getPrefs();
-      const reciter = currentPrefs.reciterId || DEFAULT_PREFS.reciterId;
-      const result = await fetchAudio(reciter, verseKey);
-      playBtn.disabled = false;
-      if (label) label.textContent = "استماع";
-      if (!result.url) return;
-      segments = result.segments;
-      audioEl.src = result.url;
-      audioLoaded = true;
-      player.hidden = false;
-      fitVerse();
-      audioEl.play().catch(() => {});
+      loadAudio(true);
     });
 
     playPauseBtn.addEventListener("click", () => {
@@ -2100,12 +2145,16 @@
           loadPrayer();
         }
 
-        // Verse-level prefs (theme, translation, wordByWord, reciter)
+        // Reciter → same verse, new voice (keeps playing if it was playing).
+        if (newPrefs.reciterId !== oldPrefs.reciterId) onReciterChange?.();
+
+        // Verse-level prefs (theme, translation, wordByWord)
         // → reload the verse card so the new setting is visible immediately.
         if (
           newPrefs.theme !== oldPrefs.theme ||
           newPrefs.showTranslation !== oldPrefs.showTranslation ||
           newPrefs.wordByWord !== oldPrefs.wordByWord ||
+          newPrefs.wordLang !== oldPrefs.wordLang ||
           newPrefs.readAlong !== oldPrefs.readAlong ||
           newPrefs.tafsirId !== oldPrefs.tafsirId
         ) {
