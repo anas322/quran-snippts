@@ -1585,8 +1585,6 @@
     const a = document.createElement("a");
     a.className = "nt__sc";
     a.href = url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
     a.title = label;
 
     // Icon circle
