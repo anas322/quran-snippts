@@ -8,17 +8,15 @@
  *   ✓ tafsir panel (fetched on demand)
  *   ✓ Hijri + Gregorian dates
  *   ✓ streak tracker
- *   ✓ prayer countdown strip
+ *   ✓ prayer arch + countdown
  *   ✓ share as PNG
  *   ✓ weekly report modal
  *   ✓ Friday / Ramadan banner
  *   ✓ dua-of-the-moment card
  *   ✓ background theme (CSS variable swap — free)
  *   ✓ offline fallback via background worker
- * Removed:
- *   ✗ animated floating orbs, atmosphere layer
- *   ✗ backdrop-filter blurs
- *   ✗ theme-swatch panel with heavy hover shadows
+ * Layout: one Persian arch over a full-bleed photo. The arch is
+ * the day (Fajr → Dhuhr → Isha), its base is the night.
  * ========================================================= */
 
 (function () {
@@ -528,17 +526,10 @@
       : [];
     const wordMap = new Map();
 
-    // ── Verse card header: "✦ آية اليوم ✦"
-    const header = el("div", { class: "nt__verse-hdr" }, [
-      el("span", { class: "nt__verse-hdr__orn", text: "✦" }),
-      el("span", { class: "nt__verse-hdr__title", text: "آية اليوم" }),
-      el("span", { class: "nt__verse-hdr__orn", text: "✦" }),
-    ]);
-
     // Reference line under the verse: "سورة X · الآية N"
     const ref = el("div", {
       class: "nt__ref-line",
-      html: `[سورة ${surahName} · الآية <b>${toAr(ayahNumber)}</b>]`,
+      text: `سورة ${surahName}، الآية ${toAr(ayahNumber)}`,
     });
 
     // Verse text
@@ -551,8 +542,10 @@
         const isWord = w.char_type_name !== "end";
         const span = el("span", {
           class: isWord ? "qs-word" : "qs-word qs-word--marker",
-          text,
+          // U+06DD makes the Quran font draw the ayah rosette round the number.
+          text: isWord || text.includes("\u06DD") ? text : "\u06DD" + text,
         });
+        span.style.setProperty("--i", Math.min(idx, 24));
         if (isWord) {
           if (w.translation?.text) span.dataset.tipEn = w.translation.text;
           if (w.transliteration?.text)
@@ -651,15 +644,41 @@
     // (it renders nothing since controls=false).
     player.appendChild(audioEl);
 
+    const newBtn = el("button", {
+      class: "nt__act",
+      type: "button",
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg><span>آية جديدة</span>',
+    });
+    newBtn.addEventListener("click", () => {
+      audioEl.pause();
+      loadVerse();
+    });
+    const shareBtn = el("button", {
+      class: "nt__act",
+      type: "button",
+      id: "nt-share",
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>مشاركة</span>',
+    });
+    shareBtn.addEventListener("click", shareVerse);
+
     // Actions row (buttons only — player is on its own line below).
-    const actionsChildren = [playBtn];
+    // The star-shaped play button sits in the middle of the row.
+    const actionsChildren = [tafsirBtn];
     if (transBtn) actionsChildren.push(transBtn);
-    actionsChildren.push(tafsirBtn);
+    actionsChildren.push(playBtn, newBtn, shareBtn);
     const actions = el("div", { class: "nt__actions" }, actionsChildren);
 
     // Tafsir panel (hidden until requested)
     const tafsirId = prefs.tafsirId || DEFAULT_PREFS.tafsirId;
-    const tafsirPanel = el("div", { class: "nt__tafsir", hidden: true }, [
+    const tafsirClose = el("button", {
+      class: "nt__mini",
+      type: "button",
+      "aria-label": "إغلاق التفسير",
+      html: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    });
+    tafsirClose.addEventListener("click", () => tafsirBtn.click());
+    const tafsirPanel = el("aside", { class: "nt__sheet nt__tafsir", hidden: true }, [
+      tafsirClose,
       el("div", {
         class: "nt__tafsir-source",
         text: `التفسير — ${TAFSIR_LABELS[tafsirId] || "تفسير"}`,
@@ -669,13 +688,13 @@
 
     // Assemble
     target.innerHTML = "";
-    target.appendChild(header);
     target.appendChild(verseEl);
     target.appendChild(ref);
     if (transEl) target.appendChild(transEl);
     target.appendChild(actions);
     target.appendChild(player);
     target.appendChild(tafsirPanel);
+    fitVerse();
 
     // Store data for share + history + last-verse
     shareData = {
@@ -693,6 +712,7 @@
         const show = transEl.hidden;
         transEl.hidden = !show;
         transBtn.classList.toggle("nt__act--active", show);
+        fitVerse();
       });
     }
 
@@ -750,6 +770,7 @@
       // If we've already loaded the audio, just toggle the player.
       if (audioLoaded) {
         player.hidden = false;
+        fitVerse();
         if (audioEl.paused) audioEl.play().catch(() => {});
         return;
       }
@@ -766,6 +787,7 @@
       audioEl.src = result.url;
       audioLoaded = true;
       player.hidden = false;
+      fitVerse();
       audioEl.play().catch(() => {});
     });
 
@@ -776,8 +798,10 @@
 
     audioEl.addEventListener("play", () => {
       playPauseBtn.innerHTML = PAUSE_SVG;
+      playBtn.classList.add("is-playing");
     });
     audioEl.addEventListener("pause", () => {
+      playBtn.classList.remove("is-playing");
       playPauseBtn.innerHTML = PLAY_SVG;
     });
     audioEl.addEventListener("loadedmetadata", updateTimeLabel);
@@ -829,6 +853,7 @@
       audioEl.pause();
       audioEl.currentTime = 0;
       player.hidden = true;
+      fitVerse();
       const fill = player.querySelector(".nt__player-fill");
       if (fill) fill.style.width = "0%";
       if (activeWord != null) {
@@ -846,6 +871,32 @@
         activeWord = null;
       }
     });
+  }
+
+  // Largest type size at which the verse (plus whatever is open under it)
+  // fits inside the arch; very long verses scroll at the minimum size.
+  function fitVerse() {
+    const card = $("nt-card");
+    const verse = card?.querySelector(".nt__verse");
+    if (!verse) return;
+    const MIN = 24;
+    let size = Math.min(60, Math.max(34, card.clientWidth / 13));
+    const used = () => {
+      let h = 0;
+      for (const c of card.children) {
+        if (c.classList.contains("nt__sheet") || c.hidden) continue;
+        const cs = getComputedStyle(c);
+        h += c.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+      }
+      return h;
+    };
+    card.classList.remove("is-long");
+    verse.style.fontSize = size + "px";
+    while (size > MIN && used() > card.clientHeight) {
+      size -= 2;
+      verse.style.fontSize = size + "px";
+    }
+    card.classList.toggle("is-long", used() > card.clientHeight);
   }
 
   function recordLastVerse(verse, surahName, ayahNum) {
@@ -882,6 +933,8 @@
       const cnt = $("nt-streak-count");
       if (wrap && cnt && d.count >= 1) {
         cnt.textContent = toAr(d.count);
+        const lbl = $("nt-streak-label");
+        if (lbl) lbl.textContent = d.count >= 3 && d.count <= 10 ? "أيام" : "يوم";
         wrap.hidden = false;
       }
     });
@@ -976,7 +1029,7 @@
       }
       body.innerHTML = !html
         ? '<p class="nt__report-empty">لا توجد آيات مسجّلة هذا الأسبوع بعد</p>'
-        : `<p class="nt__report-total">قرأت <b>${toAr(total)}</b> ${total === 1 ? "آية" : "آيات"} هذا الأسبوع ✨</p>${html}`;
+        : `<p class="nt__report-total">قرأت <b>${toAr(total)}</b> ${total === 1 ? "آية" : "آيات"} هذا الأسبوع</p>${html}`;
       overlay.hidden = false;
     });
   }
@@ -1146,29 +1199,9 @@
     h = h % 12 || 12;
     return (h + ":" + mm + " " + period).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
   }
-  function fmtCountdown(mins) {
-    if (mins <= 0) return "الآن";
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    if (h > 0) return `بعد ${toAr(h)} س${m ? ` و${toAr(m)} د` : ""}`;
-    return `بعد ${toAr(m)} د`;
-  }
-
-  // Small SVG icon per prayer (unique glyph, gold stroke)
-  const PRAYER_ICONS = {
-    Fajr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="18" r="3"/><path d="M4 18h1M19 18h1M6.34 12.34l.7.7M16.95 13.05l.7-.7M12 8v1"/></svg>',
-    Sunrise:
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="3"/><path d="M12 4v3M4 14h1M19 14h1M6.34 8.34l.7.7M16.95 9.05l.7-.7M4 20h16"/></svg>',
-    Dhuhr:
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg>',
-    Asr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 4v2M20 12h-2M12 20v-2M4 12h2"/></svg>',
-    Maghrib:
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="3"/><path d="M4 20h16M6.34 12.34l.7.7M16.95 13.05l.7-.7"/></svg>',
-    Isha: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15A8 8 0 0 1 9 4a8 8 0 1 0 11 11z"/></svg>',
-  };
-
   // Cached timings for the running countdown so we don't re-fetch every tick.
   let cachedTimings = null;
+  let prayerFailed = false;
 
   async function loadPrayer() {
     const prefs = await getPrefs();
@@ -1183,137 +1216,244 @@
       );
       if (!res.ok) throw new Error(String(res.status));
       const json = await res.json();
-      cachedTimings = json?.data?.timings || null;
+      cachedTimings = json?.data?.timings || cachedTimings;
+      prayerFailed = !cachedTimings;
     } catch (err) {
       console.warn("[QS newtab] prayer fetch failed", err);
-      cachedTimings = null;
+      prayerFailed = true;
+      // Keep the last good timings; a dropped connection shouldn't blank them.
     }
     renderPrayers();
   }
 
-  function findNextPrayer(timings) {
-    if (!timings) return { key: null, minutes: null };
-    const now = new Date();
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-    let nextKey = null;
-    let nextMin = Infinity;
-    for (const k of PRAYER_KEYS) {
-      const m = toMinutes(timings[k]);
-      if (m != null && m > nowMin && m < nextMin) {
-        nextMin = m;
-        nextKey = k;
-      }
+  // Today's prayers as ascending minutes. Isha can fall after midnight in
+  // northern summers, so anything earlier than the previous prayer rolls over.
+  function getSchedule() {
+    if (!cachedTimings) return null;
+    const list = [];
+    for (const key of PRAYER_KEYS) {
+      let min = toMinutes(cachedTimings[key]);
+      if (min == null) return null;
+      if (list.length && min < list[list.length - 1].min) min += 1440;
+      list.push({ key, min });
     }
-    if (!nextKey) {
-      const f = toMinutes(timings.Fajr);
-      if (f != null) return { key: "Fajr", minutes: f + 24 * 60 - nowMin };
-    }
-    return { key: nextKey, minutes: nextKey ? nextMin - nowMin : null };
+    const d = new Date();
+    let now = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    if (now < list[0].min) now += 1440;
+    const next = list.find((p) => p.min > now) || {
+      key: "Fajr",
+      min: list[0].min + 1440,
+    };
+    return { list, now, next };
   }
 
-  // Renders (a) the left prayer list card and (b) the right countdown ring.
+  // ---- The arch ----------------------------------------------------------
+  const calmMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let sunTravel = calmMotion ? 1 : 0; // 0 → 1 once, as the page opens
+  let introStarted = calmMotion;
+
+  function playIntro() {
+    if (introStarted) return;
+    introStarted = true;
+    const list = $("nt-prayers-list");
+    list.classList.add("is-intro");
+    $("nt-nodes").classList.add("is-intro");
+    setTimeout(() => {
+      list.classList.remove("is-intro");
+      $("nt-nodes").classList.remove("is-intro");
+    }, 1800);
+    let start = null;
+    const step = (t) => {
+      start ??= t;
+      const p = Math.min(1, (t - start) / 1500);
+      sunTravel = 1 - Math.pow(1 - p, 4);
+      tickPrayer();
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  let arch = null; // { line, base, length, baseLength }
+
+  function drawArch() {
+    const box = $("nt-arch");
+    const svg = $("nt-arch-svg");
+    if (!box || !svg) return;
+    const W = box.clientWidth;
+    const H = box.clientHeight;
+    const side = W > 900 ? 130 : W > 560 ? 84 : 62; // room for the labels
+    const half = Math.min(500, W / 2 - side);
+    const cx = W / 2;
+    const top = 62;
+    const base = H - 26;
+    const rise = Math.min((base - top) * 0.74, half * 1.05);
+    const spring = top + rise;
+    const r = cx + half;
+    const l = cx - half;
+    const d =
+      `M${r} ${base}V${spring}` +
+      `C${r} ${spring - rise * 0.56} ${cx + half * 0.52} ${top + rise * 0.2} ${cx} ${top}` +
+      `C${cx - half * 0.52} ${top + rise * 0.2} ${l} ${spring - rise * 0.56} ${l} ${spring}V${base}`;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    $("nt-khatam").setAttribute(
+      "patternTransform",
+      `translate(${cx - 36} ${top})`,
+    );
+    for (const id of ["nt-pane", "nt-lattice"]) $(id).setAttribute("d", d + "Z");
+    for (const id of ["nt-line", "nt-line-done"]) $(id).setAttribute("d", d);
+    for (const id of ["nt-base", "nt-base-done"])
+      $(id).setAttribute("d", `M${l} ${base}H${r}`);
+    box.style.setProperty("--half", half + "px");
+    arch = {
+      line: $("nt-line"),
+      base: $("nt-base"),
+      length: $("nt-line").getTotalLength(),
+      baseLength: half * 2,
+      cx,
+    };
+    renderPrayers();
+    fitVerse();
+  }
+
+  // Minutes → distance along the arch, with Dhuhr pinned to the keystone.
+  function archDistance(min, list) {
+    const [fajr, dhuhr, isha] = [list[0].min, list[1].min, list[4].min];
+    const f =
+      min <= dhuhr
+        ? (0.5 * (min - fajr)) / (dhuhr - fajr)
+        : 0.5 + (0.5 * (min - dhuhr)) / (isha - dhuhr);
+    return f * arch.length;
+  }
+
   function renderPrayers() {
     const listEl = $("nt-prayers-list");
-    const countdownCard = $("nt-countdown");
-    if (!cachedTimings) {
-      if (listEl)
-        listEl.innerHTML =
-          '<li class="nt__prayers-empty">تعذّر تحميل المواقيت</li>';
-      if (countdownCard) countdownCard.hidden = true;
-      return;
-    }
-    const { key: nextKey } = findNextPrayer(cachedTimings);
-
-    // ── Prayer list (left column) ──────────────────────────
-    if (listEl) {
-      listEl.innerHTML = "";
-      for (const k of PRAYER_KEYS) {
-        const time = cachedTimings[k];
-        if (!time) continue;
+    const nodes = $("nt-nodes");
+    if (!listEl || !nodes || !arch) return;
+    const sched = getSchedule();
+    listEl.innerHTML = "";
+    nodes.innerHTML = "";
+    if (sched) {
+      playIntro();
+      for (const { key, min } of sched.list) {
+        const pt = arch.line.getPointAtLength(archDistance(min, sched.list));
         const li = document.createElement("li");
-        if (k === nextKey) li.className = "is-next";
-        li.innerHTML = `
-          <span class="nt__prayer-icon">${PRAYER_ICONS[k] || ""}</span>
-          <span class="nt__prayer-name">${PRAYER_NAMES_AR[k]}</span>
-          <span class="nt__prayer-time">${fmtHHMM(time)}</span>`;
+        const dx = pt.x - arch.cx;
+        li.className =
+          Math.abs(dx) < 40 ? "at-top" : dx > 0 ? "at-right" : "at-left";
+        if (key === sched.next.key) li.classList.add("is-next");
+        li.style.left = pt.x + "px";
+        li.style.top = pt.y + "px";
+        li.innerHTML = `<span>${PRAYER_NAMES_AR[key]}</span><b>${fmtHHMM(cachedTimings[key])}</b>`;
         listEl.appendChild(li);
+        // Eight-pointed star on the line
+        const star = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        star.setAttribute("d", "M0-8L8 0L0 8L-8 0ZM-5.7-5.7H5.700V5.700H-5.700Z");
+        star.setAttribute("transform", `translate(${pt.x} ${pt.y})`);
+        star.setAttribute("class", "nt__node" + (key === sched.next.key ? " is-next" : ""));
+        nodes.appendChild(star);
       }
     }
-
-    // ── Countdown ring (right column) ──────────────────────
-    updateCountdownRing();
+    tickPrayer();
   }
 
-  // Updates only the ring + time text (called every second while the tab is open).
-  function updateCountdownRing() {
-    const card = $("nt-countdown");
+  // Moves the sun / moon and the countdown (called every second).
+  let lastNextKey = null;
+  function tickPrayer() {
     const nameEl = $("nt-countdown-name");
     const timeEl = $("nt-ring-time");
-    const hintEl = $("nt-countdown-hint");
-    const ring = $("nt-ring-progress");
-    if (!card) return;
-    if (!cachedTimings) {
-      card.hidden = true;
+    const orb = $("nt-orb");
+    if (!nameEl || !timeEl || !orb || !arch) return;
+    const sched = getSchedule();
+    orb.toggleAttribute("hidden", !sched);
+    if (!sched) {
+      nameEl.textContent = prayerFailed
+        ? "تعذّر تحميل المواقيت"
+        : "الصلاة القادمة";
+      timeEl.textContent = "\u00a0";
       return;
     }
-    const { key, minutes } = findNextPrayer(cachedTimings);
-    if (!key || minutes == null) {
-      card.hidden = true;
-      return;
-    }
-    card.hidden = false;
-    // Compute exact seconds-to-next-prayer using the timing HH:MM.
-    const now = new Date();
-    const nowSec =
-      now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
-    const [h, m] = (cachedTimings[key] || "0:0").split(":").map(Number);
-    let targetSec = h * 3600 + m * 60;
-    if (targetSec <= nowSec) targetSec += 24 * 3600; // tomorrow (only for Fajr wrap)
-    const totalSecs = Math.max(0, targetSec - nowSec);
-
-    if (nameEl) nameEl.textContent = PRAYER_NAMES_AR[key];
-
-    // HH:MM:SS remaining
-    const hh = Math.floor(totalSecs / 3600);
-    const mm = Math.floor((totalSecs % 3600) / 60);
-    const ss = totalSecs % 60;
-    if (timeEl) {
-      timeEl.textContent =
-        String(hh).padStart(2, "0") +
-        ":" +
-        String(mm).padStart(2, "0") +
-        ":" +
-        String(ss).padStart(2, "0");
+    const { list, now, next } = sched;
+    if (lastNextKey !== next.key) {
+      const changed = lastNextKey !== null;
+      lastNextKey = next.key;
+      if (changed) return renderPrayers();
     }
 
-    // Ring fill: fraction of a 12-hour cycle remaining (visual hint only).
-    if (ring) {
-      const CIRC = 289.03; // 2π·46
-      const frac = Math.min(1, totalSecs / (12 * 3600));
-      ring.style.strokeDashoffset = String(CIRC * (1 - frac));
-    }
+    const secs = Math.max(0, Math.round((next.min - now) * 60));
+    const two = (n) => String(n).padStart(2, "0");
+    nameEl.textContent = `${PRAYER_NAMES_AR[next.key]} بعد`;
+    timeEl.textContent = toAr(
+      `${Math.floor(secs / 3600)}:${two(Math.floor((secs % 3600) / 60))}:${two(secs % 60)}`,
+    );
 
-    // Encouraging hint text
-    if (hintEl) {
-      if (totalSecs < 60) hintEl.textContent = "حان الوقت";
-      else if (totalSecs < 15 * 60) hintEl.textContent = "استعد";
-      else if (totalSecs < 60 * 60) hintEl.textContent = "قريبًا";
-      else hintEl.textContent = "إن شاء الله";
-    }
+    const isha = list[4].min;
+    const night = now > isha;
+    const dist =
+      sunTravel *
+      (night
+        ? ((now - isha) / (list[0].min + 1440 - isha)) * arch.baseLength
+        : archDistance(now, list));
+    const pt = (night ? arch.base : arch.line).getPointAtLength(dist);
+    orb.setAttribute("transform", `translate(${pt.x} ${pt.y})`);
+    orb.setAttribute(
+      "class",
+      now >= list[3].min ? "nt__orb is-moon" : "nt__orb is-sun",
+    );
+    $("nt-line-done").style.strokeDasharray =
+      `${night ? 0 : dist} ${arch.length + 1}`;
+    $("nt-base-done").style.strokeDasharray =
+      `${night ? dist : 0} ${arch.baseLength + 1}`;
   }
 
   // ---- Background theme (CSS variable swap) ------------------------------
+  function checkRadio(name, value) {
+    const input = document.querySelector(
+      `input[name="${name}"][value="${CSS.escape(value)}"]`,
+    );
+    if (input) input.checked = true;
+  }
   function applyBgTheme(key) {
     document.documentElement.setAttribute("data-bg-theme", key || "minarets");
-    const sel = $("nt-theme-select");
-    if (sel && sel.value !== key) sel.value = key;
+    checkRadio("nt-theme", key || "minarets");
+  }
+
+  // Resolves once the current theme's photo is decoded (or after 1.5 s).
+  function photoReady() {
+    const css = getComputedStyle(document.documentElement);
+    const url = /url\(["']?([^"')]+)/.exec(css.getPropertyValue("--photo"))?.[1];
+    if (!url) return Promise.resolve();
+    const img = new Image();
+    img.src = url;
+    return Promise.race([
+      img.decode().catch(() => {}),
+      new Promise((r) => setTimeout(r, 1500)),
+    ]);
+  }
+  function revealPhoto() {
+    photoReady().then(() =>
+      document.documentElement.classList.add("is-ready"),
+    );
+  }
+  // Cross-fades the whole page into another photo or layout.
+  function switchLook(attr, apply, value) {
+    if (document.documentElement.getAttribute(attr) === value) return;
+    if (calmMotion || document.hidden || !document.startViewTransition) {
+      apply(value);
+      return;
+    }
+    const change = document.startViewTransition(async () => {
+      apply(value);
+      await photoReady();
+    });
+    // A newer switch may skip this one; that is not an error.
+    change.ready.catch(() => {});
   }
 
   function applyUiStyle(key) {
-    const k = key || "classic";
+    const k = key === "zen" ? "zen" : "classic";
     document.documentElement.setAttribute("data-ui-style", k);
-    const sel = $("nt-ui-style-select");
-    if (sel && sel.value !== k) sel.value = k;
+    checkRadio("nt-ui", k);
+    drawArch();
   }
   function initUiStyle() {
     if (!chrome?.storage?.local) {
@@ -1327,42 +1467,33 @@
   function initBgTheme() {
     if (!chrome?.storage?.local) {
       applyBgTheme("minarets");
+      revealPhoto();
       return;
     }
-    chrome.storage.local.get([BG_THEME_KEY], (data) =>
-      applyBgTheme(data[BG_THEME_KEY] || "minarets"),
-    );
+    chrome.storage.local.get([BG_THEME_KEY], (data) => {
+      applyBgTheme(data[BG_THEME_KEY] || "minarets");
+      revealPhoto();
+    });
   }
 
-  // ---- Friday / Ramadan / default banner --------------------------------
-  function initBanner() {
-    const banner = $("nt-banner");
-    const titleEl = $("nt-banner-title");
-    const subEl = $("nt-banner-sub");
-    if (!banner || !titleEl || !subEl) return;
+  // ---- Greeting: Ramadan, Friday, or the time of day ---------------------
+  function renderGreeting() {
+    const out = $("nt-greet");
+    if (!out) return;
     const now = new Date();
-    const isFriday = now.getDay() === 5;
+    const h = now.getHours();
     let hijriMonth = "";
     try {
-      const parts = new Intl.DateTimeFormat("ar-SA-u-ca-islamic", {
+      hijriMonth = new Intl.DateTimeFormat("ar-SA-u-ca-islamic", {
         month: "long",
-      }).formatToParts(now);
-      hijriMonth = parts.find((x) => x.type === "month")?.value || "";
+      }).format(now);
     } catch {}
-    const isRamadan = /رمضان/.test(hijriMonth);
-    if (isRamadan) {
-      banner.dataset.mode = "ramadan";
-      titleEl.textContent = "🌙 رمضان مبارك";
-      subEl.textContent = "اجعل يومك ذكرًا واستغفارًا — ولا تنسَ قيام الليل";
-    } else if (isFriday) {
-      banner.dataset.mode = "friday";
-      titleEl.textContent = "جمعة مباركة";
-      subEl.textContent = "تقبّل الله منّا ومنكم صالح الأعمال";
-    } else {
-      banner.dataset.mode = "default";
-      titleEl.textContent = "آية اليوم";
-      subEl.textContent = "رفيقك الروحي في كل لحظة تصفّح";
-    }
+    if (/رمضان/.test(hijriMonth)) out.textContent = "رمضان مبارك";
+    else if (now.getDay() === 5) out.textContent = "جمعة مباركة";
+    else if (h >= 5 && h < 12) out.textContent = "صباح الخير";
+    else if (h >= 12 && h < 17) out.textContent = "نهار مبارك";
+    else if (h >= 17 && h < 20) out.textContent = "أسعد الله مساءك";
+    else out.textContent = "طاب مساؤك";
   }
 
   // ---- Dua card ----------------------------------------------------------
@@ -1380,13 +1511,20 @@
       const dua = self.QS_pickDua(contexts, seedOffset);
       if (catEl) catEl.textContent = dua.category;
       textEl.textContent = dua.text;
-      if (srcEl) srcEl.textContent = "— " + dua.source;
+      textEl.classList.toggle("is-long", dua.text.length > 110);
+      if (srcEl) srcEl.textContent = dua.source;
     }
     render();
     if (nextBtn)
       nextBtn.addEventListener("click", () => {
         seedOffset++;
         render();
+        if (!calmMotion)
+          for (const node of [textEl, catEl, srcEl])
+            node?.animate(
+              { opacity: [0, 1], translate: ["0 8px", "0 0"] },
+              { duration: 450, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+            );
       });
   }
 
@@ -1394,7 +1532,14 @@
   async function loadVerse() {
     const card = $("nt-card");
     if (!card) return;
-    card.innerHTML = '<div class="nt__loading">جاري التحميل…</div>';
+    // Fade the current verse out while the next one is on its way.
+    let faded = null;
+    if (card.querySelector(".nt__verse")) {
+      card.classList.add("is-leaving");
+      faded = new Promise((r) => setTimeout(r, calmMotion ? 0 : 240));
+    } else {
+      card.innerHTML = '<div class="nt__loading">جاري التحميل…</div>';
+    }
     const prefs = await getPrefs();
     let verse = null;
     try {
@@ -1407,11 +1552,15 @@
       console.warn("[QS newtab] online fetch failed, trying offline", err);
       verse = await requestOfflineVerse();
     }
+    await faded;
+    card.classList.remove("is-leaving");
     if (verse) {
       renderVerse(card, verse, prefs);
     } else {
       card.innerHTML =
-        '<div class="nt__loading">تعذّر تحميل الآية — حاول لاحقًا</div>';
+        '<div class="nt__loading">تعذّر تحميل الآية</div>' +
+        '<button class="nt__link" type="button">إعادة المحاولة</button>';
+      card.querySelector("button").addEventListener("click", loadVerse);
     }
   }
 
@@ -1419,13 +1568,14 @@
   renderDate();
   initBgTheme();
   initUiStyle();
+  new ResizeObserver(drawArch).observe($("nt-arch"));
+  document.fonts?.ready.then(fitVerse);
   initStreak();
-  initBanner();
+  renderGreeting();
   initDuaCard();
   loadVerse();
   loadPrayer();
   renderReportStats();
-  renderWeather();
 
   // ---- Weekly-report summary stats (right-column card) ------------------
   function renderReportStats() {
@@ -1453,34 +1603,6 @@
     });
   }
 
-  // Simple time-of-day greeting (no external weather API needed).
-  function renderWeather() {
-    const iconEl = document.querySelector(".nt__weather-icon");
-    const cityEl = $("nt-weather-city");
-    const hintEl = $("nt-weather-hint");
-    const h = new Date().getHours();
-    let icon, greet;
-    if (h < 5) {
-      icon = "🌙";
-      greet = "طاب مساؤك";
-    } else if (h < 12) {
-      icon = "☀️";
-      greet = "صباح الخير";
-    } else if (h < 17) {
-      icon = "🌤️";
-      greet = "نهار مبارك";
-    } else if (h < 20) {
-      icon = "🌅";
-      greet = "أسعد الله مساءك";
-    } else {
-      icon = "🌙";
-      greet = "طاب مساؤك";
-    }
-    if (iconEl) iconEl.textContent = icon;
-    if (cityEl) cityEl.textContent = greet;
-    if (hintEl) hintEl.textContent = "تقبّل الله";
-  }
-
   // ---- Wire up static controls ------------------------------------------
   $("nt-report")?.addEventListener("click", showWeeklyReport);
 
@@ -1492,18 +1614,6 @@
     if (e.target === e.currentTarget) e.currentTarget.hidden = true;
   });
 
-  // Bottom nav buttons
-  $("nt-nav-refresh")?.addEventListener("click", () => {
-    loadVerse();
-    // Scroll to the verse card for context if the page has been scrolled.
-    $("nt-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
-  });
-  $("nt-nav-share")?.addEventListener("click", shareVerse);
-  $("nt-nav-adhkar")?.addEventListener("click", () => {
-    // Cycle the dua card as a quick "show me an adhkar" shortcut.
-    $("nt-dua-next")?.click();
-    $("nt-dua-text")?.scrollIntoView({ behavior: "smooth", block: "center" });
-  });
   $("nt-nav-tasbih")?.addEventListener("click", async () => {
     // Open the extension's side panel (which hosts the tasbih counter).
     try {
@@ -1524,27 +1634,38 @@
     } catch {}
   });
 
-  const themeSel = $("nt-theme-select");
-  if (themeSel) {
-    themeSel.addEventListener("change", () => {
-      applyBgTheme(themeSel.value);
-      if (chrome?.storage?.local)
-        chrome.storage.local.set({ [BG_THEME_KEY]: themeSel.value });
-    });
+  // Appearance panel
+  function toggleLook(show) {
+    const panel = $("nt-look");
+    if (!panel || panel.hidden === !show) return;
+    panel.hidden = !show;
+    $("nt-look-btn")?.setAttribute("aria-expanded", String(show));
+    (show ? $("nt-look-close") : $("nt-look-btn"))?.focus();
   }
+  $("nt-look-btn")?.addEventListener("click", () =>
+    toggleLook($("nt-look").hidden),
+  );
+  $("nt-look-close")?.addEventListener("click", () => toggleLook(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    toggleLook(false);
+    const report = $("nt-report-overlay");
+    if (report) report.hidden = true;
+  });
+  $("nt-look")?.addEventListener("change", (e) => {
+    const { name, value } = e.target;
+    const isTheme = name === "nt-theme";
+    if (isTheme) switchLook("data-bg-theme", applyBgTheme, value);
+    else switchLook("data-ui-style", applyUiStyle, value);
+    if (chrome?.storage?.local)
+      chrome.storage.local.set({
+        [isTheme ? BG_THEME_KEY : UI_STYLE_KEY]: value,
+      });
+  });
 
-  const uiStyleSel = $("nt-ui-style-select");
-  if (uiStyleSel) {
-    uiStyleSel.addEventListener("change", () => {
-      applyUiStyle(uiStyleSel.value);
-      if (chrome?.storage?.local)
-        chrome.storage.local.set({ [UI_STYLE_KEY]: uiStyleSel.value });
-    });
-  }
-
-  // Refresh prayer timings once a minute; tick the countdown ring once a second.
+  // Refresh prayer timings once a minute; move the sun and countdown once a second.
   setInterval(loadPrayer, 60 * 1000);
-  setInterval(updateCountdownRing, 1000);
+  setInterval(tickPrayer, 1000);
 
   // ═══════ SHORTCUTS STRIP ═══════════════════════════════════
   // Storage keys
@@ -1563,7 +1684,7 @@
     try {
       const origin = new URL(url).origin;
       // Use Google's public favicon service as the primary source.
-      return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(origin)}&sz=32`;
+      return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(origin)}&sz=64`;
     } catch {
       return null;
     }
@@ -1699,10 +1820,8 @@
   // is. Items directly under the cursor scale the most (SCALE_MAX),
   // neighbours scale less, and distant items return to 1.
   function initDockMagnify(container) {
-    const SCALE_MAX = 1.55; // hovered item
-    const SCALE_MID = 1.25; // ±1 neighbour
-    const SCALE_NEAR = 1.1; // ±2 neighbours
-    const LIFT_MAX = -8; // translateY (px) — tuned for 30 px icons
+    const SCALE_MAX = 1.3; // hovered item
+    const LIFT_MAX = -3; // translateY (px)
     const INFLUENCE = 80; // pixel radius of influence
 
     function applyMagnify(mouseX) {
@@ -1953,10 +2072,18 @@
 
       // Background theme changed from the popup picker.
       if (changes[BG_THEME_KEY]) {
-        applyBgTheme(changes[BG_THEME_KEY].newValue || "minarets");
+        switchLook(
+          "data-bg-theme",
+          applyBgTheme,
+          changes[BG_THEME_KEY].newValue || "minarets",
+        );
       }
       if (changes[UI_STYLE_KEY]) {
-        applyUiStyle(changes[UI_STYLE_KEY].newValue || "classic");
+        switchLook(
+          "data-ui-style",
+          applyUiStyle,
+          changes[UI_STYLE_KEY].newValue === "zen" ? "zen" : "classic",
+        );
       }
 
       // Main prefs changed (reciter, tafsir, translation, city…).

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-bg-theme="minarets">
+<html lang="ar" dir="rtl" data-bg-theme="minarets" data-ui-style="classic">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,387 +8,161 @@
   </head>
 
   <body>
-    <!-- Glassmorphism ambient layer — orbs + grain, only visible in glass theme -->
-    <div class="nt-glass-bg" aria-hidden="true">
-      <div class="nt-orb nt-orb--1"></div>
-      <div class="nt-orb nt-orb--2"></div>
-      <div class="nt-orb nt-orb--3"></div>
-      <div class="nt-grain"></div>
-    </div>
-
     <div class="nt">
-      <!-- ═══════ SHORTCUTS DOCK ═══════ (first line of the page) -->
-      <nav class="nt__dock" aria-label="روابط سريعة">
-        <div class="nt__dock-inner" id="nt-shortcuts-inner">
-          <!-- JS renders items -->
-        </div>
-        <button
-          class="nt__dock-refresh"
-          id="nt-sc-refresh"
-          type="button"
-          title="تحديث"
-          aria-label="تحديث المواقع الأكثر زيارة"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-            <path d="M21 3v5h-5" />
-            <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-            <path d="M3 21v-5h5" />
-          </svg>
-        </button>
-      </nav>
-      <!-- ═══════ TOP BAR: Logo · Banner · Streak ═════════ -->
-      <header class="nt__topbar">
-        <div class="nt__brand">
-          <img
-            src="/assets/images/icons/icon128.png"
-            alt=""
-            class="nt__brand-logo"
-            aria-hidden="true"
-          />
-          <div class="nt__brand-text">
-            <div class="nt__brand-en">Quran Snippets</div>
-            <div class="nt__brand-ar">لقطات قرآنية</div>
-          </div>
+      <!-- ═══════ TOP: date · shortcuts · tools ═══════ -->
+      <header class="nt__top">
+        <div class="nt__today">
+          <div class="nt__hijri" id="nt-date-hijri"></div>
+          <div class="nt__greg" id="nt-date-gregorian"></div>
+          <div class="nt__greet" id="nt-greet"></div>
         </div>
 
-        <!-- Optional Friday / Ramadan / normal banner -->
-        <div class="nt__banner" id="nt-banner" data-mode="default">
-          <div class="nt__banner-orn nt__banner-orn--r" aria-hidden="true">
-            ✦
-          </div>
-          <div class="nt__banner-inner">
-            <div class="nt__banner-title" id="nt-banner-title">آية اليوم</div>
-            <div class="nt__banner-sub" id="nt-banner-sub">
-              رفيقك الروحي في كل لحظة تصفّح
-            </div>
-          </div>
-          <div class="nt__banner-orn nt__banner-orn--l" aria-hidden="true">
-            ✦
-          </div>
-        </div>
+        <nav class="nt__dock" aria-label="روابط سريعة">
+          <div class="nt__dock-inner" id="nt-shortcuts-inner"></div>
+        </nav>
 
-        <div class="nt__streak" id="nt-streak" hidden>
-          <span class="nt__streak-flame">🔥</span>
-          <span class="nt__streak-count" id="nt-streak-count">١</span>
-          <span class="nt__streak-label">يوم</span>
+        <div class="nt__tools">
+          <div class="nt__streak" id="nt-streak" title="أيام متتالية" hidden>
+            <b id="nt-streak-count">١</b><span id="nt-streak-label">يوم</span>
+          </div>
+          <button class="nt__tool" id="nt-sc-refresh" type="button" title="تحديث الروابط" aria-label="تحديث المواقع الأكثر زيارة"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg></button>
+          <button class="nt__tool" id="nt-nav-tasbih" type="button" title="السبحة" aria-label="السبحة"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><circle cx="18" cy="7.5" r="2"/><circle cx="18" cy="14" r="2"/><circle cx="6" cy="7.5" r="2"/><circle cx="6" cy="14" r="2"/><path d="M8 15.5l4 2.500 4-2.500M12 18v4"/></svg></button>
+          <button class="nt__tool" id="nt-look-btn" type="button" title="المظهر" aria-label="المظهر" aria-expanded="false" aria-controls="nt-look"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 16l5-5 5 5 3-3 5 5"/><circle cx="16" cy="9" r="1.500"/></svg></button>
+          <button class="nt__tool" id="nt-nav-settings" type="button" title="الإعدادات" aria-label="الإعدادات"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
         </div>
       </header>
 
-      <!-- ═══════ MAIN 3-COLUMN GRID ═════════ -->
-      <main class="nt__grid">
-        <!-- ─── LEFT COLUMN ─── -->
-        <aside class="nt__col nt__col--left">
-          <!-- Dedication -->
-          <div class="nt__dedication" aria-label="Dedication">
-            <div class="nt__dedication-body">
-              صدقة جارية<br />
-              لأم صديقي<br />
-              محمد هدهود<br />
-              رحمها الله
-            </div>
-            <div class="nt__dedication-mark">— ♡ —</div>
-          </div>
+      <!-- ═══════ THE ARCH: a day clock with the verse inside ═══════
+           Fajr = right foot, Dhuhr = keystone, Isha = left foot.
+           Geometry is drawn by drawArch() in newtab.js. -->
+      <main class="nt__arch" id="nt-arch">
+        <svg class="nt__arch-svg" id="nt-arch-svg" aria-hidden="true">
+          <defs>
+            <!-- Khatam: two interlaced squares, tiled star-and-cross -->
+            <pattern id="nt-khatam" width="72" height="72" patternUnits="userSpaceOnUse">
+              <path d="M36 0L72 36L36 72L0 36ZM10.540 10.540H61.460V61.460H10.540ZM36 21L51 36L36 51L21 36ZM25.400 25.400H46.600V46.600H25.400Z" />
+            </pattern>
+            <linearGradient id="nt-fade" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fff" />
+              <stop offset=".62" stop-color="#fff" stop-opacity="0" />
+            </linearGradient>
+            <mask id="nt-fade-mask"><rect width="100%" height="100%" fill="url(#nt-fade)" /></mask>
+            <radialGradient id="nt-halo">
+              <stop offset="0" class="nt__halo-a" />
+              <stop offset="1" class="nt__halo-b" />
+            </radialGradient>
+          </defs>
+          <path class="nt__pane" id="nt-pane" />
+          <g mask="url(#nt-fade-mask)"><path class="nt__lattice" id="nt-lattice" /></g>
+          <path class="nt__line" id="nt-line" pathLength="1" />
+          <path class="nt__line" id="nt-base" pathLength="1" />
+          <path class="nt__line nt__line--done" id="nt-line-done" />
+          <path class="nt__line nt__line--done" id="nt-base-done" />
+          <g id="nt-nodes"></g>
+          <g id="nt-orb" hidden>
+            <circle r="42" fill="url(#nt-halo)" />
+            <circle class="nt__sun" r="11" />
+            <path class="nt__moon" d="M4 -12A12.500 12.500 0 1 0 12 5A10 10 0 0 1 4 -12Z" />
+          </g>
+        </svg>
 
-          <!-- Hijri + Gregorian date card -->
-          <div class="nt__card nt__card--date">
-            <div class="nt__date-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <path d="M16 2v4M8 2v4M3 10h18" />
-              </svg>
-            </div>
-            <div class="nt__date-text">
-              <div class="nt__date-hijri" id="nt-date-hijri"></div>
-              <div class="nt__date-greg" id="nt-date-gregorian"></div>
-            </div>
-          </div>
+        <ul class="nt__prayers" id="nt-prayers-list" aria-label="مواقيت الصلاة"></ul>
 
-          <!-- Prayer times list -->
-          <div class="nt__card nt__card--prayers">
-            <div class="nt__card-header">
-              <span class="nt__card-title">مواقيت الصلاة</span>
-              <span class="nt__card-orn" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <circle cx="12" cy="12" r="4" />
-                  <path
-                    d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3"
-                  />
-                </svg>
-              </span>
-            </div>
-            <ul class="nt__prayers-list" id="nt-prayers-list">
-              <li class="nt__prayers-empty">اختر مدينتك من الإعدادات</li>
-            </ul>
+        <div class="nt__inside">
+          <div class="nt__countdown" id="nt-countdown">
+            <div class="nt__countdown-name" id="nt-countdown-name">الصلاة القادمة</div>
+            <div class="nt__countdown-time" id="nt-ring-time" role="timer">&nbsp;</div>
           </div>
-        </aside>
-
-        <!-- ─── CENTER COLUMN: verse card ─── -->
-        <section class="nt__col nt__col--center">
-          <div class="nt__card nt__card--verse" id="nt-card">
+          <section class="nt__card" id="nt-card" aria-label="آية">
             <div class="nt__loading">جاري التحميل…</div>
-          </div>
-        </section>
-
-        <!-- ─── RIGHT COLUMN ─── -->
-        <aside class="nt__col nt__col--right">
-          <!-- Next-prayer countdown ring -->
-          <div class="nt__card nt__card--countdown" id="nt-countdown" hidden>
-            <div class="nt__card-header">
-              <span class="nt__card-title" id="nt-countdown-title"
-                >الصلاة القادمة</span
-              >
-              <span class="nt__card-orn" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  <circle cx="12" cy="12" r="2" />
-                  <path d="M12 3l1.5 3H10.5L12 3zm0 18l-1.5-3h3L12 21z" />
-                </svg>
-              </span>
-            </div>
-            <div class="nt__countdown-name" id="nt-countdown-name">—</div>
-            <div class="nt__ring" aria-hidden="true">
-              <svg viewBox="0 0 100 100" class="nt__ring-svg">
-                <circle cx="50" cy="50" r="46" class="nt__ring-track" />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="46"
-                  class="nt__ring-progress"
-                  id="nt-ring-progress"
-                />
-              </svg>
-              <div class="nt__ring-center">
-                <div class="nt__ring-time" id="nt-ring-time">--:--</div>
-                <div class="nt__ring-label">ساعة · دقيقة</div>
-              </div>
-            </div>
-            <div class="nt__countdown-hint" id="nt-countdown-hint">
-              إن شاء الله
-            </div>
-          </div>
-
-          <!-- Dua of the moment -->
-          <div class="nt__card nt__card--dua">
-            <div class="nt__card-header">
-              <span class="nt__card-title">
-                <span id="nt-dua-category">دعاء اللحظة</span>
-              </span>
-              <button
-                class="nt__dua-cycle"
-                id="nt-dua-next"
-                type="button"
-                aria-label="دعاء آخر"
-                title="دعاء آخر"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                  <path d="M21 3v5h-5" />
-                  <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-                  <path d="M3 21v-5h5" />
-                </svg>
-              </button>
-            </div>
-            <p class="nt__dua-text" id="nt-dua-text">…</p>
-            <div class="nt__dua-source" id="nt-dua-source"></div>
-          </div>
-
-          <!-- Weekly report summary -->
-          <div class="nt__card nt__card--report">
-            <div class="nt__card-header">
-              <span class="nt__card-title">تقرير هذا الأسبوع</span>
-              <span class="nt__card-orn" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M3 3v18h18" />
-                  <path d="M7 15l4-4 3 3 5-5" />
-                </svg>
-              </span>
-            </div>
-            <div class="nt__report-stats" id="nt-report-stats">
-              <div class="nt__report-stat">
-                <div class="nt__report-stat-val" id="nt-report-verses">٠</div>
-                <div class="nt__report-stat-lbl">آيات مقروءة</div>
-              </div>
-              <div class="nt__report-stat">
-                <div class="nt__report-stat-val" id="nt-report-streak">٠</div>
-                <div class="nt__report-stat-lbl">أيام متتالية</div>
-              </div>
-              <div class="nt__report-stat">
-                <div class="nt__report-stat-val" id="nt-report-themes">٠</div>
-                <div class="nt__report-stat-lbl">مواضيع</div>
-              </div>
-            </div>
-            <button class="nt__report-btn" type="button" id="nt-report">
-              عرض التقرير الكامل
-            </button>
-          </div>
-        </aside>
+          </section>
+        </div>
       </main>
 
-      <!-- ═══════ BOTTOM NAV ═════════ -->
-      <footer class="nt__bottom">
-        <div class="nt__weather" id="nt-weather">
-          <span class="nt__weather-icon">🌙</span>
-          <div class="nt__weather-text">
-            <div class="nt__weather-temp" id="nt-weather-city">مساء الخير</div>
-            <div class="nt__weather-hint" id="nt-weather-hint">تقبّل الله</div>
-          </div>
-        </div>
+      <!-- ═══════ BELOW THE HORIZON ═══════ -->
+      <footer class="nt__foot">
+        <section class="nt__dua">
+          <h2><span id="nt-dua-category">دعاء اللحظة</span>
+            <button class="nt__mini" id="nt-dua-next" type="button" title="دعاء آخر" aria-label="دعاء آخر"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg></button>
+          </h2>
+          <p id="nt-dua-text">…</p>
+          <div class="nt__dua-source" id="nt-dua-source"></div>
+        </section>
 
-        <nav class="nt__nav" aria-label="Quick actions">
-          <button class="nt__nav-btn" id="nt-nav-refresh" type="button">
-            <span class="nt__nav-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-              </svg>
-            </span>
-            <span class="nt__nav-lbl">آية جديدة</span>
-          </button>
+        <p class="nt__dedication">
+          <svg viewBox="0 0 72 72" aria-hidden="true"><path d="M36 0L72 36L36 72L0 36ZM10.540 10.540H61.460V61.460H10.540Z" /></svg>
+          <span>صدقة جارية لأم صديقي<br /><b>محمد هدهود</b><br />رحمها الله</span>
+        </p>
 
-          <button class="nt__nav-btn" id="nt-nav-adhkar" type="button">
-            <span class="nt__nav-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M12 2a3 3 0 0 0-3 3v6H6l6 8 6-8h-3V5a3 3 0 0 0-3-3z" />
-              </svg>
-            </span>
-            <span class="nt__nav-lbl">الأذكار</span>
-          </button>
-
-          <button class="nt__nav-btn" id="nt-nav-tasbih" type="button">
-            <span class="nt__nav-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <circle cx="12" cy="4" r="1.4" fill="currentColor" />
-                <circle cx="20" cy="12" r="1.4" fill="currentColor" />
-                <circle cx="12" cy="20" r="1.4" fill="currentColor" />
-                <circle cx="4" cy="12" r="1.4" fill="currentColor" />
-              </svg>
-            </span>
-            <span class="nt__nav-lbl">السبحة</span>
-          </button>
-
-          <button class="nt__nav-btn" id="nt-nav-share" type="button">
-            <span class="nt__nav-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="18" cy="5" r="3" />
-                <circle cx="6" cy="12" r="3" />
-                <circle cx="18" cy="19" r="3" />
-                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-              </svg>
-            </span>
-            <span class="nt__nav-lbl">مشاركة</span>
-          </button>
-
-          <button class="nt__nav-btn" id="nt-nav-settings" type="button">
-            <span class="nt__nav-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="12" cy="12" r="3" />
-                <path
-                  d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-                />
-              </svg>
-            </span>
-            <span class="nt__nav-lbl">الإعدادات</span>
-          </button>
-        </nav>
-
-        <div class="nt__pickers">
-          <label class="nt__bg-picker" title="واجهة">
-            <span class="nt__bg-picker-icon" aria-hidden="true">🖥</span>
-            <select id="nt-ui-style-select" aria-label="واجهة">
-              <option value="classic">📐 كلاسيكي</option>
-
-              <option value="zen">🌿 زن</option>
-            </select>
-          </label>
-          <label class="nt__bg-picker" title="خلفية">
-            <span class="nt__bg-picker-icon" aria-hidden="true">🎨</span>
-            <select id="nt-theme-select" aria-label="خلفية">
-              <option value="glass">✨ زجاجي</option>
-              <option value="reading">📖 طفل يقرأ</option>
-              <option value="minarets">🕌 مآذن الغروب</option>
-              <option value="storm">⚡ عاصفة</option>
-              <option value="mosque">🏛 داخل المسجد</option>
-              <option value="space">🌍 الأرض من الفضاء</option>
-              <option value="crescent">🌙 شجر وغروب</option>
-              <option value="valley">🌄 وادي ذهبي</option>
-            </select>
-          </label>
-        </div>
+        <section class="nt__week">
+          <h2>هذا الأسبوع</h2>
+          <dl>
+            <div><dd id="nt-report-verses">٠</dd><dt>آيات مقروءة</dt></div>
+            <div><dd id="nt-report-streak">٠</dd><dt>أيام متتالية</dt></div>
+            <div><dd id="nt-report-themes">٠</dd><dt>مواضيع</dt></div>
+          </dl>
+          <button class="nt__link" type="button" id="nt-report">عرض التقرير الكامل</button>
+        </section>
       </footer>
     </div>
+
+    <!-- ═══════ Appearance panel ═════════ -->
+    <aside class="nt__sheet" id="nt-look" aria-labelledby="nt-look-title" hidden>
+      <div class="nt__sheet-head">
+        <h2 id="nt-look-title">المظهر</h2>
+        <button class="nt__mini" id="nt-look-close" type="button" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+      <fieldset class="nt__seg">
+        <legend>الواجهة</legend>
+        <label><input type="radio" name="nt-ui" value="classic" /><span>كاملة</span></label>
+        <label><input type="radio" name="nt-ui" value="zen" /><span>زن: الآية فقط</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>الخلفية</legend>
+        <div class="nt__tiles">
+          <label class="nt__tile">
+            <input type="radio" name="nt-theme" value="reading" />
+            <img src="/assets/images/background/thumbs/aaron-burden-6jYoil2GhVk-unsplash.jpg" alt="" loading="lazy" />
+            <span>طفل يقرأ</span>
+          </label>
+          <label class="nt__tile">
+            <input type="radio" name="nt-theme" value="minarets" />
+            <img src="/assets/images/background/thumbs/ali-arif-soydas-uwzPks8CE3k-unsplash.jpg" alt="" loading="lazy" />
+            <span>مآذن الغروب</span>
+          </label>
+          <label class="nt__tile">
+            <input type="radio" name="nt-theme" value="storm" />
+            <img src="/assets/images/background/thumbs/breno-machado-in9-n0JwgZ0-unsplash.jpg" alt="" loading="lazy" />
+            <span>عاصفة</span>
+          </label>
+          <label class="nt__tile">
+            <input type="radio" name="nt-theme" value="mosque" />
+            <img src="/assets/images/background/thumbs/david-monje-8vyCtLPlEBo-unsplash.jpg" alt="" loading="lazy" />
+            <span>داخل المسجد</span>
+          </label>
+          <label class="nt__tile">
+            <input type="radio" name="nt-theme" value="space" />
+            <img src="/assets/images/background/thumbs/nasa-Q1p7bh3SHj8-unsplash.jpg" alt="" loading="lazy" />
+            <span>الأرض من الفضاء</span>
+          </label>
+          <label class="nt__tile">
+            <input type="radio" name="nt-theme" value="crescent" />
+            <img src="/assets/images/background/thumbs/mosque-crescent.jpg" alt="" loading="lazy" />
+            <span>شجر وغروب</span>
+          </label>
+          <label class="nt__tile">
+            <input type="radio" name="nt-theme" value="valley" />
+            <img src="/assets/images/background/thumbs/golden-valley.jpg" alt="" loading="lazy" />
+            <span>وادي ذهبي</span>
+          </label>
+          <label class="nt__tile">
+            <input type="radio" name="nt-theme" value="glass" />
+            <span class="nt__tile-plain"></span>
+            <span>بلا صورة</span>
+          </label>
+        </div>
+      </fieldset>
+    </aside>
 
     <!-- ═══════ Add-link modal ═════════ -->
     <div class="nt__link-overlay" id="nt-link-overlay" hidden>
@@ -478,7 +252,7 @@
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
         </button>
-        <h2 class="nt__report-title" id="nt-report-title">تقرير الأسبوع</h2>
+        <h2 class="nt__report-title" id="nt-report-title">آيات هذا الأسبوع</h2>
         <div class="nt__report-body" id="nt-report-body"></div>
       </div>
     </div>
