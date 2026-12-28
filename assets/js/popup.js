@@ -7,9 +7,9 @@
 
   const STORAGE_KEY = "qs_prefs";
   const DEFAULT_PREFS = {
-    reciterId: 7,
+    reciterId: 4, // أبو بكر الشاطري
     showTranslation: true,
-    frequency: "always",
+    frequency: "hourly",
     theme: "all",
     tafsirId: 16,
     wordByWord: true,

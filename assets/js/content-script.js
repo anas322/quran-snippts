@@ -10,7 +10,7 @@
   const API_BASE = "https://api.quran.com/api/v4";
   const AUDIO_BASE = "https://audio.qurancdn.com";
   const TRANSLATION_ID = 20; // Sahih International (EN)
-  const RECITER_ID = 7; // Mishary Alafasy — kept as fallback default
+  const RECITER_ID = 4; // Abu Bakr al-Shatri — default reciter
   const DEFAULT_TAFSIR_ID = 16; // Al-Muyassar
   const SHOW_MS = 10000; // auto-dismiss delay
   const AZAN_BANNER_ID = "qs-azan-silencer-root";
@@ -680,7 +680,7 @@
   // "عرض الآية" preference (always / hourly / daily / off).
   // Returns true if the toast should appear.
   async function shouldShowVerse(prefs) {
-    const freq = prefs.frequency || "always";
+    const freq = prefs.frequency || "hourly";
     if (freq === "off") return false;
     if (freq === "always") return true;
 
@@ -725,7 +725,7 @@
     dismissAllVerseToasts();
     let verse = null;
     try {
-      const reciterId = prefs.reciterId || 7;
+      const reciterId = prefs.reciterId || RECITER_ID;
       const url =
         `${API_BASE}/verses/random` +
         `?language=en&words=true` +

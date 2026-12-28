@@ -34,7 +34,7 @@
   const LAST_VERSE_KEY = "qs_last_verse";
 
   const DEFAULT_PREFS = {
-    reciterId: 7,
+    reciterId: 4, // أبو بكر الشاطري
     showTranslation: true,
     theme: "all",
     wordByWord: true,
@@ -412,7 +412,7 @@
     return `${API_BASE}/verses/by_key/${key}${verseQuery()}`;
   }
 
-  const DEFAULT_RECITER_ID = 7; // Mishari Alafasy — full Quran coverage
+  const FALLBACK_RECITER_ID = 7; // Mishari Alafasy — full Quran coverage
 
   async function fetchAudio(reciterId, verseKey) {
     const attempt = async (id) => {
@@ -441,12 +441,12 @@
     } catch (err) {
       // If the chosen reciter has no audio for this verse (404), fall back to
       // the default reciter which has complete coverage, so playback still works.
-      if (reciterId !== DEFAULT_RECITER_ID) {
+      if (reciterId !== FALLBACK_RECITER_ID) {
         try {
           console.info(
             `[QS newtab] reciter ${reciterId} missing audio for ${verseKey}, falling back to default`,
           );
-          const fallback = await attempt(DEFAULT_RECITER_ID);
+          const fallback = await attempt(FALLBACK_RECITER_ID);
           if (fallback) return fallback;
         } catch {
           // Both failed — give up silently.
