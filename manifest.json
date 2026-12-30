@@ -2,8 +2,8 @@
   "manifest_version": 3,
 
   "name": "Quran Snippets",
-  "description": "صدقة جارية لام صديقي محمد هدهود رحمة الله عليها",
-  "version": "1.9.1",
+  "description": "آية قرآنية مع التلاوة والتفسير ومعاني الكلمات، ومواقيت الصلاة والأدعية، في كل تبويب جديد وأثناء التصفح.",
+  "version": "1.10.1",
   "icons": {
     "16": "/assets/images/icons/icon16.png",
     "32": "/assets/images/icons/icon32.png",
@@ -55,9 +55,9 @@
       "matches": ["https://*/*"],
       "js": [
         "/assets/js/data/word-meanings.js",
+        "/assets/js/arch-popup.js",
         "/assets/js/content-script.js"
       ],
-      "css": ["/assets/css/style.css"],
       "run_at": "document_idle",
       "all_frames": false
     }
@@ -71,6 +71,8 @@
         "assets/js/sidepanel.js",
         "assets/js/data/duas.js",
         "assets/js/data/offline-verses.js",
+        "assets/css/toast.css",
+        "assets/fonts/*",
         "assets/images/icons/*",
         "assets/images/background/*",
         "assets/azan/*"

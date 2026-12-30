@@ -1,0 +1,455 @@
+/* =========================================================
+   Quran Snippets — the popups (verse, azan, prayer reminder)
+   Lives in a shadow root, so the page's CSS can't reach it and
+   this file can't affect the page. Loaded by arch-popup.js.
+   A small mihrab: its outline is the auto-close timer, burning
+   down from the keystone. Geometry is drawn by draw().
+   ========================================================= */
+
+:host {
+  --accent: #7fd8c4;
+  --on-accent: #04281f;
+  --pane: 9 38 42;
+  --photo: linear-gradient(200deg, #0d5f63, #0a1c30);
+  --ink: #fffaf2;
+  --soft: rgb(255 250 242 / 0.8);
+  --hair: rgb(255 250 242 / 0.28);
+  --ui: "QS UI", "Segoe UI", Tahoma, sans-serif;
+  --quran: "QS Quran", "Amiri Quran", "Amiri", "Geeza Pro",
+    "Traditional Arabic", serif;
+  --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --star: polygon(
+    50% 0, 64.6% 14.6%, 85.4% 14.6%, 85.4% 35.4%, 100% 50%, 85.4% 64.6%,
+    85.4% 85.4%, 64.6% 85.4%, 50% 100%, 35.4% 85.4%, 14.6% 85.4%,
+    14.6% 64.6%, 0 50%, 14.6% 35.4%, 14.6% 14.6%, 35.4% 14.6%
+  );
+}
+/* Website rules such as `div { border: … }` must not reach the popup's box */
+:host {
+  all: initial !important;
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  top: 0 !important;
+  left: 0 !important;
+}
+/* The same colours as the new tab page */
+:host([data-qs-theme="reading"]) {
+  --accent: #ffc27a;
+  --on-accent: #2b1604;
+  --pane: 30 17 12;
+}
+:host([data-qs-theme="minarets"]) {
+  --accent: #ffb877;
+  --on-accent: #2b1505;
+  --pane: 31 24 20;
+}
+:host([data-qs-theme="storm"]) {
+  --accent: #e3b0f5;
+  --on-accent: #2a0f36;
+  --pane: 22 14 30;
+}
+:host([data-qs-theme="mosque"]) {
+  --accent: #8fd6d9;
+  --on-accent: #06282b;
+  --pane: 24 14 12;
+}
+:host([data-qs-theme="space"]) {
+  --accent: #ffd08a;
+  --on-accent: #2a1903;
+  --pane: 6 14 30;
+}
+:host([data-qs-theme="crescent"]) {
+  --accent: #ffd27f;
+  --on-accent: #2e1a02;
+  --pane: 44 27 12;
+}
+:host([data-qs-theme="valley"]) {
+  --accent: #ff9f6b;
+  --on-accent: #330f02;
+  --pane: 10 20 44;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+[hidden] {
+  display: none !important;
+}
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ─── Card ────────────────────────────────────────────────── */
+.card {
+  /* inherited text styles of the website stop here */
+  all: initial;
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 2147483647;
+  top: var(--top, 12px);
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, calc(100vw - 24px));
+  max-height: calc(100vh - var(--top, 12px) - 12px);
+  max-height: calc(100dvh - var(--top, 12px) - 12px);
+  padding: 25px 16px 8px;
+  direction: rtl;
+  text-align: center;
+  color: var(--ink);
+  font: 400 13px/1.5 var(--ui);
+  filter: drop-shadow(0 8px 16px rgb(0 0 0 / 0.32));
+  opacity: 0;
+  translate: 0 -20px;
+  transition:
+    opacity 0.35s ease-out,
+    translate 0.6s var(--glide),
+    top 0.45s var(--glide);
+}
+:host([data-at="bottom"]) .card {
+  top: auto;
+  right: 20px;
+  bottom: 20px;
+  translate: 0 20px;
+}
+:host .card.is-open {
+  opacity: 1;
+  translate: 0 0;
+}
+.photo {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(rgb(var(--pane) / 0.6), rgb(var(--pane) / 0.86) 62%),
+    var(--photo) center / cover;
+  background-color: rgb(var(--pane));
+}
+.lines {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.lines path {
+  fill: none;
+}
+#qs-khatam path {
+  stroke: var(--accent);
+}
+.lines .lattice {
+  fill: url(#qs-khatam);
+  opacity: 0.36;
+}
+.track {
+  stroke: rgb(255 250 242 / 0.4);
+  stroke-width: 1.5;
+}
+.timer {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.lines .node {
+  fill: var(--accent);
+}
+
+/* ─── Verse ───────────────────────────────────────────────── */
+.ref {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.body {
+  flex: 0 1 auto;
+  min-height: 38px;
+  max-height: 128px;
+  padding-bottom: 6px;
+  -webkit-mask: linear-gradient(transparent, #000 6px calc(100% - 12px), transparent);
+  mask: linear-gradient(transparent, #000 6px calc(100% - 12px), transparent);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+  transition: max-height 0.45s var(--glide);
+}
+.verse {
+  padding: 0 4px 0.2em;
+  font-family: var(--quran);
+  font-size: 20px;
+  line-height: 1.95;
+  text-wrap: balance;
+}
+.verse.is-mid {
+  font-size: 18px;
+}
+.verse.is-long {
+  font-size: 17px;
+  text-wrap: pretty;
+}
+.qs-word {
+  transition: color 0.15s;
+  animation: word 0.7s calc(0.25s + var(--i, 0) * 0.04s) ease-out backwards;
+}
+.qs-word--marker,
+.qs-word--active,
+.qs-word[data-tip]:hover {
+  color: var(--accent);
+}
+.qs-word--meaning {
+  text-decoration: underline dotted 1.5px var(--accent);
+  text-underline-offset: 0.42em;
+}
+@keyframes word {
+  from {
+    opacity: 0;
+    color: var(--accent);
+  }
+  55% {
+    opacity: 1;
+    color: var(--accent);
+  }
+}
+
+/* More room only when the person asks to read */
+.body:has(.fold.is-open) {
+  max-height: 210px;
+}
+
+/* Translation and tafsir unfold; the arch grows with them */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.45s var(--glide),
+    opacity 0.3s,
+    visibility 0.45s;
+}
+.fold.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+}
+.fold > div {
+  overflow: hidden;
+}
+.fold p {
+  padding: 5px 4px 3px;
+  font-size: 12.500px;
+  line-height: 1.55;
+}
+.fold .tafsir {
+  font: 400 12.500px/1.85 var(--ui);
+  text-align: start;
+}
+.fold h3 {
+  padding: 6px 4px 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent);
+  text-align: start;
+}
+
+/* ─── Recitation progress ─────────────────────────────────── */
+.audio {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 0;
+  animation: rise 0.45s var(--glide);
+}
+.seek {
+  flex: 1;
+  height: 16px;
+  cursor: pointer;
+  background: linear-gradient(var(--hair), var(--hair)) center / 100% 4px
+    no-repeat;
+}
+.seek div {
+  width: 0;
+  height: 4px;
+  margin: 6px auto 0 0;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+/* ─── Buttons ─────────────────────────────────────────────── */
+.actions,
+.choices {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.card button {
+  display: grid;
+  place-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    scale 0.25s var(--glide);
+}
+.card button:hover {
+  background: rgb(255 250 242 / 0.14);
+}
+.card button:active {
+  scale: 0.92;
+}
+.card button.is-on {
+  color: var(--accent);
+}
+.card button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.card .play {
+  position: relative;
+  isolation: isolate;
+  width: 44px;
+  height: 44px;
+  color: var(--on-accent);
+}
+.card .play:hover {
+  background: none;
+}
+.card .play svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: none;
+}
+.play::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: var(--star);
+  background: var(--accent);
+  transition:
+    transform 0.6s var(--glide),
+    background-color 0.3s;
+}
+.play:hover::before {
+  background: var(--ink);
+  transform: rotate(45deg) scale(1.06);
+}
+.play.is-playing::before {
+  animation: turn 5s linear infinite;
+}
+.play:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.is-busy svg {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(45deg);
+  }
+}
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* ─── Azan and prayer reminder ────────────────────────────── */
+.card:is(.is-azan, .is-reminder) {
+  width: min(240px, calc(100vw - 24px));
+  padding: 27px 14px 10px;
+}
+.title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.6;
+  text-wrap: balance;
+}
+.actions {
+  margin-top: 3px;
+}
+.choices {
+  gap: 6px;
+  margin-top: 6px;
+}
+.card .main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 14px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.card .main:hover {
+  background: var(--ink);
+}
+
+/* ─── Word meanings and button names ────────────────────────────────────────── */
+.tip {
+  position: fixed;
+  z-index: 2147483647;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 24px));
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #1c1712;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  font: 500 12px/1.7 var(--ui);
+  text-align: center;
+  white-space: pre-line;
+  unicode-bidi: plaintext;
+  pointer-events: none;
+  animation: rise 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+  :host .card {
+    translate: 0 0;
+  }
+}

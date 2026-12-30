@@ -1,19 +1,20 @@
 /* =========================================================
  * Quran Snippets — content script
  * Injects a verse toast on external page navigation.
- * DOM matches the .qs-* class system in style.css exactly.
+ * The popup itself (and the azan and prayer ones) comes from arch-popup.js.
  * ========================================================= */
 
 (function () {
   "use strict";
+
+  const { icon, showAzan, hideAzan, showReminder, hideReminder } = QS_arch;
 
   const API_BASE = "https://api.quran.com/api/v4";
   const AUDIO_BASE = "https://audio.qurancdn.com";
   const TRANSLATION_ID = 20; // Sahih International (EN)
   const RECITER_ID = 4; // Abu Bakr al-Shatri — default reciter
   const DEFAULT_TAFSIR_ID = 16; // Al-Muyassar
-  const SHOW_MS = 10000; // auto-dismiss delay
-  const AZAN_BANNER_ID = "qs-azan-silencer-root";
+  const SHOW_MS = 10000; // how long the popup stays
 
   // Mirrors the TAFSIRS list in popup.js so we can label the panel.
   const TAFSIR_LABELS = {
@@ -34,7 +35,7 @@
             resolve({
               ...defaults,
               ...(data.qs_prefs || {}),
-              _bgTheme: data.qs_bg_theme || "glass",
+              _bgTheme: data.qs_bg_theme || "minarets",
             });
           });
           return;
@@ -182,500 +183,217 @@
     return toAr(m) + ":" + toAr(String(s).padStart(2, "0"));
   }
 
-  function injectToast(verse, prefs) {
-    const tafsirId = (prefs && prefs.tafsirId) || DEFAULT_TAFSIR_ID;
+  // ---- The verse popup ---------------------------------------------------
+  let versePopup = null;
+
+  const iconButton = (cls, name, label, expands) =>
+    `<button type="button" class="${cls}" data-tip="${label}" aria-label="${label}"${expands ? ' aria-expanded="false"' : ""}>${icon(name)}</button>`;
+
+  async function injectToast(verse, prefs) {
+    const sheet = await QS_arch.ready();
+    versePopup?.close({ now: true });
+
+    const tafsirId = prefs.tafsirId || DEFAULT_TAFSIR_ID;
     const verseKey = verse.verse_key;
     const chapId = verse.chapter_id || Number(verseKey.split(":")[0]);
     const ayahNum = verse.verse_number || Number(verseKey.split(":")[1]);
-    const surahName = SURAHS[chapId - 1] || "";
-    const transText =
-      verse.translations && verse.translations[0]
-        ? (verse.translations[0].text || "").replace(/<[^>]+>/g, "").trim()
-        : "";
-    const audioUrl =
-      verse.audio && verse.audio.url ? resolveAudioUrl(verse.audio.url) : null;
-    const segments =
-      verse.audio && Array.isArray(verse.audio.segments)
-        ? verse.audio.segments
-        : [];
+    const transText = (verse.translations?.[0]?.text || "")
+      .replace(/<[^>]+>/g, "")
+      .trim();
+    const audioUrl = resolveAudioUrl(verse.audio?.url);
+    const segments = Array.isArray(verse.audio?.segments)
+      ? verse.audio.segments
+      : [];
 
-    // Word-by-word spans
+    const popup = (versePopup = QS_arch.open(sheet, {
+      name: "verse",
+      theme: prefs._bgTheme,
+      label: "آية قرآنية",
+      order: 2,
+      duration: SHOW_MS,
+      html: `
+        <div class="ref">سورة ${SURAHS[chapId - 1] || ""}، الآية ${toAr(ayahNum)}</div>
+        <div class="body">
+          <p class="verse"></p>
+          <div class="fold" id="translation"><div><p dir="ltr" lang="en"></p></div></div>
+          <div class="fold" id="tafsir"><div>
+            <h3>التفسير: ${TAFSIR_LABELS[tafsirId] || ""}</h3>
+            <p class="tafsir">جاري تحميل التفسير…</p>
+          </div></div>
+        </div>
+        <div class="audio" dir="ltr" hidden>
+          <div class="seek"><div></div></div>
+          <div class="time"></div>
+        </div>
+        <div class="actions">
+          ${iconButton("b-tafsir", "tafsir", "التفسير", true)}
+          ${iconButton("b-translation", "translation", "الترجمة", true)}
+          <button type="button" class="play" aria-label="استماع">${icon("play")}</button>
+          ${iconButton("b-another", "another", "آية أخرى")}
+          ${iconButton("b-close", "close", "إغلاق")}
+        </div>`,
+    }));
+    const { q, calm, hold, release } = popup;
+    const verseEl = q(".verse");
+    const body = q(".body");
+
+    // ---- Verse words
     const words = Array.isArray(verse.words)
       ? [...verse.words].sort((a, b) => (a.position || 0) - (b.position || 0))
       : [];
     const wordMap = new Map();
     const showMeanings = prefs.wordByWord !== false;
     const wordLang = prefs.wordLang || "ar"; // "ar" | "en" | "both"
-
-    const verseEl = document.createElement("p");
-    verseEl.className = "qs-toast__verse";
-    if (words.length) {
-      words.forEach((w, idx) => {
-        const text = w.text_uthmani || w.text || "";
-        if (!text) return;
-        const isWord = w.char_type_name !== "end";
-        const span = document.createElement("span");
-        span.className = isWord ? "qs-word" : "qs-word qs-word--marker";
-        span.textContent = text;
-        if (isWord) {
-          if (showMeanings && wordLang !== "ar" && w.translation?.text)
-            span.dataset.tip = [w.transliteration?.text, w.translation.text]
-              .filter(Boolean)
-              .join("\n");
-          wordMap.set(w.position || idx + 1, span);
-        }
-        verseEl.appendChild(span);
-        if (idx < words.length - 1)
-          verseEl.appendChild(document.createTextNode(" "));
-      });
-      if (showMeanings && wordLang !== "en")
-        addArabicMeanings(verse.verse_key, verseEl);
-    } else {
-      verseEl.textContent = verse.text_uthmani || "";
-    }
-
-    const transEl = document.createElement("p");
-    transEl.className = "qs-toast__translation";
-    transEl.textContent = transText;
-    transEl.hidden = true;
-    transEl.dir = "ltr";
-
-    // Background image paths per theme (keys match qs_bg_theme values).
-    // chrome.runtime.getURL() turns them into full extension URLs that
-    // work in inline styles on any host page.
-    const THEME_IMAGES = {
-      reading: "assets/images/background/aaron-burden-6jYoil2GhVk-unsplash.jpg",
-      minarets:
-        "assets/images/background/ali-arif-soydas-uwzPks8CE3k-unsplash.jpg",
-      storm: "assets/images/background/breno-machado-in9-n0JwgZ0-unsplash.jpg",
-      mosque: "assets/images/background/david-monje-8vyCtLPlEBo-unsplash.jpg",
-      space: "assets/images/background/nasa-Q1p7bh3SHj8-unsplash.jpg",
-      crescent: "assets/images/background/mosque-crescent.png",
-      valley: "assets/images/background/golden-valley.png",
-    };
-
-    // Apply theme key to a .qs-root element: sets data-qs-theme (accent
-    // colours) AND --qs-bg-image (photo background on the toast).
-    function applyThemeToRoot(rootEl, themeKey) {
-      if (!themeKey || themeKey === "glass") {
-        rootEl.removeAttribute("data-qs-theme");
-        rootEl.style.removeProperty("--qs-bg-image");
-        return;
+    words.forEach((w, idx) => {
+      const text = w.text_uthmani || w.text || "";
+      if (!text) return;
+      const isWord = w.char_type_name !== "end";
+      const span = document.createElement("span");
+      span.className = isWord ? "qs-word" : "qs-word qs-word--marker";
+      // U+06DD makes the Quran font draw the ayah rosette round the number.
+      span.textContent =
+        isWord || text.includes("\u06DD") ? text : "\u06DD" + text;
+      span.style.setProperty("--i", Math.min(idx, 24));
+      if (isWord) {
+        if (showMeanings && wordLang !== "ar" && w.translation?.text)
+          span.dataset.tip = [w.transliteration?.text, w.translation.text]
+            .filter(Boolean)
+            .join("\n");
+        wordMap.set(w.position || idx + 1, span);
       }
-      rootEl.setAttribute("data-qs-theme", themeKey);
-      const imgPath = THEME_IMAGES[themeKey];
-      if (imgPath) {
-        try {
-          const url = chrome.runtime.getURL(imgPath);
-          rootEl.style.setProperty("--qs-bg-image", `url("${url}")`);
-        } catch {}
-      }
-    }
-
-    // Toast root
-    const root = document.createElement("div");
-    root.className = "qs-root";
-    root.setAttribute("dir", "rtl");
-    // Apply the user's chosen background theme to both accent colour and photo.
-    if (prefs && prefs._bgTheme) {
-      applyThemeToRoot(root, prefs._bgTheme);
-    }
-
-    const toast = document.createElement("div");
-    toast.className = "qs-toast";
-
-    const header = document.createElement("div");
-    header.className = "qs-toast__header";
-    header.innerHTML = `
-      <div class="qs-toast__ref">
-        <div class="qs-toast__brand">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
-            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-          </svg>
-        </div>
-        <div class="qs-toast__meta">
-          <div class="qs-toast__surah">سورة ${surahName}</div>
-          <div class="qs-toast__ayah">الآية <b>${toAr(ayahNum)}</b></div>
-        </div>
-      </div>
-      <button class="qs-btn qs-btn--icon qs-close-btn" data-tip="إغلاق">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-        </svg>
-      </button>`;
-
-    const body = document.createElement("div");
-    body.className = "qs-toast__body";
-    body.appendChild(verseEl);
-    if (transText) body.appendChild(transEl);
-
-    // Tafsir panel (initially hidden; populated on first click).
-    const tafsirEl = document.createElement("div");
-    tafsirEl.className = "qs-toast__tafsir";
-    tafsirEl.hidden = true;
-    tafsirEl.innerHTML = `
-      <div class="qs-toast__tafsir-source">التفسير — ${TAFSIR_LABELS[tafsirId] || "تفسير"}</div>
-      <p class="qs-toast__tafsir-text">جاري تحميل التفسير…</p>`;
-    body.appendChild(tafsirEl);
-
-    const actions = document.createElement("div");
-    actions.className = "qs-toast__actions";
-
-    const playBtn = document.createElement("button");
-    playBtn.className = "qs-btn qs-btn--primary";
-    playBtn.innerHTML = `
-      <svg viewBox="0 0 24 24" fill="currentColor">
-        <path d="M7 5.14v13.72c0 .79.87 1.27 1.54.84l10.54-6.86a1 1 0 0 0 0-1.68L8.54 4.3A1 1 0 0 0 7 5.14z"/>
-      </svg><span>استماع</span>`;
-    actions.appendChild(playBtn);
-
-    if (transText) {
-      const transBtn = document.createElement("button");
-      transBtn.className = "qs-btn qs-btn--icon";
-      transBtn.dataset.tip = "ترجمة";
-      transBtn.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M5 8l6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/>
-          <path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>
-        </svg>`;
-      transBtn.addEventListener("click", () => {
-        transEl.hidden = !transEl.hidden;
-        transBtn.classList.toggle("qs-active", !transEl.hidden);
-      });
-      actions.appendChild(transBtn);
-    }
-
-    // Tafsir button — opens the interpretation panel below the verse.
-    const tafsirBtn = document.createElement("button");
-    tafsirBtn.className = "qs-btn qs-btn--icon";
-    tafsirBtn.dataset.tip = "التفسير";
-    tafsirBtn.innerHTML = `
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-        <path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>
-      </svg>`;
-    let tafsirLoaded = false;
-    let tafsirLoading = false;
-    tafsirBtn.addEventListener("click", async () => {
-      const willShow = tafsirEl.hidden;
-      tafsirEl.hidden = !willShow;
-      tafsirBtn.classList.toggle("qs-active", willShow);
-      // Opening the tafsir panel does NOT pause the auto-dismiss
-      // countdown. Only hovering the toast pauses it; once the mouse
-      // leaves, the countdown resumes and the toast is dismissed
-      // even if the tafsir panel is still open.
-      if (willShow && !tafsirLoaded && !tafsirLoading) {
-        tafsirLoading = true;
-        const textEl = tafsirEl.querySelector(".qs-toast__tafsir-text");
-        try {
-          const res = await fetch(
-            `${API_BASE}/tafsirs/${tafsirId}/by_ayah/${verseKey}`,
-          );
-          if (!res.ok) throw new Error(String(res.status));
-          const data = await res.json();
-          const raw = (data && data.tafsir && data.tafsir.text) || "";
-          const clean = raw
-            .replace(/<[^>]+>/g, "")
-            .replace(/\s+/g, " ")
-            .trim();
-          textEl.textContent = clean || "لا يتوفر تفسير لهذه الآية.";
-          tafsirLoaded = true;
-        } catch (err) {
-          console.warn("[Quran Snippets] tafsir fetch failed", err);
-          textEl.textContent = "تعذّر تحميل التفسير — حاول لاحقًا.";
-        } finally {
-          tafsirLoading = false;
-        }
-      }
+      verseEl.append(span, " ");
     });
-    actions.appendChild(tafsirBtn);
-
-    const progress = document.createElement("div");
-    progress.className = "qs-toast__progress";
-    const progressBar = document.createElement("div");
-    progressBar.className = "qs-toast__progress-bar";
-    progress.appendChild(progressBar);
-
-    toast.append(header, body, actions, progress);
-    root.appendChild(toast);
-
-    // Audio widget
-    const audioRoot = document.createElement("div");
-    audioRoot.className = "qs-root";
-
-    const audioWidget = document.createElement("div");
-    audioWidget.className = "qs-audio";
-    audioWidget.innerHTML = `
-      <button class="qs-audio__play">
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <path d="M7 5.14v13.72c0 .79.87 1.27 1.54.84l10.54-6.86a1 1 0 0 0 0-1.68L8.54 4.3A1 1 0 0 0 7 5.14z"/>
-        </svg>
-      </button>
-      <div class="qs-audio__track qs-loading">
-        <div class="qs-audio__track-fill"></div>
-        <div class="qs-audio__track-handle"></div>
-      </div>
-      <div class="qs-audio__time">${toAr(0)}:${toAr("00")} / ${toAr(0)}:${toAr("00")}</div>
-      <button class="qs-audio__close">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-        </svg>
-      </button>`;
+    if (!words.length) verseEl.textContent = verse.text_uthmani || "";
+    else if (showMeanings && wordLang !== "en")
+      addArabicMeanings(verseKey, verseEl);
+    const letters = verseEl.textContent.length;
+    if (letters > 260) verseEl.classList.add("is-long");
+    else if (letters > 110) verseEl.classList.add("is-mid");
 
     const audioEl = document.createElement("audio");
-    audioEl.preload = "auto";
-    audioWidget.appendChild(audioEl);
-    audioRoot.appendChild(audioWidget);
+    popup.onclose = () => audioEl.pause();
+    q(".b-close").addEventListener("click", () => popup.close());
 
-    document.body.appendChild(root);
-    document.body.appendChild(audioRoot);
-
-    // ---- Word tooltip (JS-driven) ----------------------------------------
-    // The old CSS ::after tooltip on .qs-word was clipped by the toast's
-    // scrolling body (`overflow-y: auto`) on the first-line words. We
-    // render the tooltip here as a fixed-positioned DOM node attached
-    // outside the body so no ancestor overflow can clip it.
-    const wordTip = document.createElement("div");
-    wordTip.className = "qs-word-tip";
-    wordTip.hidden = true;
-    root.appendChild(wordTip);
-
-    let wordTipTarget = null;
-
-    function showWordTip(span) {
-      if (!span.dataset.tip) return;
-      wordTipTarget = span;
-      wordTip.textContent = span.dataset.tip;
-      wordTip.hidden = false;
-      positionWordTip(span);
-      // Force reflow before adding the visible class so the CSS
-      // transition on opacity fires from 0.
-      void wordTip.offsetWidth;
-      wordTip.classList.add("qs-word-tip--visible");
+    // ---- Translation and tafsir
+    const translationBtn = q(".b-translation");
+    const tafsirBtn = q(".b-tafsir");
+    function toggleFold(btn, fold) {
+      const open = fold.classList.toggle("is-open");
+      btn.classList.toggle("is-on", open);
+      btn.setAttribute("aria-expanded", String(open));
+      if (open)
+        setTimeout(
+          () =>
+            fold.scrollIntoView({
+              block: "nearest",
+              behavior: calm ? "auto" : "smooth",
+            }),
+          calm ? 0 : 460,
+        );
+      return open;
     }
+    q("#translation p").textContent = transText;
+    if (transText)
+      translationBtn.addEventListener("click", () =>
+        toggleFold(translationBtn, q("#translation")),
+      );
+    else translationBtn.style.visibility = "hidden";
 
-    function positionWordTip(span) {
-      const rect = span.getBoundingClientRect();
-      wordTip.style.left = `${rect.left + rect.width / 2}px`;
-      wordTip.style.top = `${rect.top - 6}px`;
-    }
-
-    function hideWordTip() {
-      wordTipTarget = null;
-      wordTip.classList.remove("qs-word-tip--visible");
-      wordTip.hidden = true;
-    }
-
-    // Event delegation: one set of listeners on the verse element,
-    // instead of N listeners per word.
-    verseEl.addEventListener("mouseover", (e) => {
-      const span = e.target.closest(".qs-word");
-      if (!span || !verseEl.contains(span)) return;
-      if (!span.dataset.tip) return;
-      if (span === wordTipTarget) return;
-      showWordTip(span);
-    });
-    verseEl.addEventListener("mouseout", (e) => {
-      const from = e.target.closest(".qs-word");
-      const to =
-        e.relatedTarget && e.relatedTarget.closest
-          ? e.relatedTarget.closest(".qs-word")
-          : null;
-      if (from && from === wordTipTarget && to !== from) {
-        hideWordTip();
-      }
-    });
-    // Hide the tooltip if the user scrolls the verse body — otherwise
-    // the fixed-positioned tip would stay stuck while the word moves.
-    body.addEventListener("scroll", hideWordTip, { passive: true });
-    window.addEventListener("scroll", hideWordTip, { passive: true });
-    window.addEventListener("resize", hideWordTip);
-
-    // Auto-dismiss
-    let dismissed = false;
-    let timerID = null;
-    let timerStartedAt = 0;
-    let timerRemaining = SHOW_MS;
-    // Total duration used to compute the progress-bar fraction on pause.
-    const timerTotal = SHOW_MS;
-    // Reasons the timer is paused (hover, tafsir open, audio playing…).
-    // The timer resumes only when the set is empty.
-    const pauseReasons = new Set();
-
-    function dismiss() {
-      if (dismissed) return;
-      dismissed = true;
-      clearTimeout(timerID);
-      timerID = null;
-      // Detach the global tooltip-hide listeners so they don't leak
-      // after the toast has been removed from the DOM.
-      window.removeEventListener("scroll", hideWordTip);
-      window.removeEventListener("resize", hideWordTip);
-      toast.classList.remove("qs-visible");
-      setTimeout(() => {
-        root.remove();
-        audioRoot.remove();
-      }, 650);
-    }
-
-    function startTimer(ms) {
-      clearTimeout(timerID);
-      timerRemaining = Math.max(0, ms);
-      timerStartedAt = Date.now();
-      // Force a reflow so the browser has a committed "before" value
-      // for the transform, otherwise it may collapse two style writes
-      // into one and skip the animation.
-      void progressBar.offsetWidth;
-      progressBar.style.transition = `transform ${timerRemaining}ms linear`;
-      progressBar.style.transform = "scaleX(0)";
-      timerID = setTimeout(dismiss, timerRemaining);
-    }
-
-    function pauseTimer(reason) {
-      if (reason) pauseReasons.add(reason);
-      if (dismissed || !timerID) return;
-      clearTimeout(timerID);
-      timerID = null;
-      toast.classList.add("qs-paused");
-      // Record how much time is left based on elapsed wall-clock time.
-      const elapsed = Date.now() - timerStartedAt;
-      timerRemaining = Math.max(0, timerRemaining - elapsed);
-      // Freeze the progress bar at the exact remaining fraction. We do
-      // NOT read getComputedStyle here — during the first frame after
-      // startTimer(), the browser can still report the final value
-      // (scaleX(0)) because the transition hasn't been painted yet,
-      // which would make the bar visually disappear on pause.
-      const fraction = Math.max(0, Math.min(1, timerRemaining / timerTotal));
-      progressBar.style.transition = "none";
-      progressBar.style.transform = `scaleX(${fraction})`;
-    }
-
-    function resumeTimer(reason) {
-      if (reason) pauseReasons.delete(reason);
-      if (dismissed || timerID) return;
-      // If any other reason is still holding the timer, stay paused.
-      if (pauseReasons.size > 0) return;
-      toast.classList.remove("qs-paused");
-      if (timerRemaining <= 100) {
-        dismiss();
+    let tafsirState = "idle"; // "idle" | "loading" | "loaded"
+    tafsirBtn.addEventListener("click", async () => {
+      if (!toggleFold(tafsirBtn, q("#tafsir")) || tafsirState !== "idle")
         return;
+      tafsirState = "loading";
+      const textEl = q(".tafsir");
+      try {
+        const res = await fetch(
+          `${API_BASE}/tafsirs/${tafsirId}/by_ayah/${verseKey}`,
+        );
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.json();
+        const clean = (data?.tafsir?.text || "")
+          .replace(/<[^>]+>/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        textEl.textContent = clean || "لا يتوفر تفسير لهذه الآية.";
+        tafsirState = "loaded";
+      } catch (err) {
+        console.warn("[Quran Snippets] tafsir fetch failed", err);
+        textEl.textContent = "تعذّر تحميل التفسير — حاول لاحقًا.";
+        tafsirState = "idle";
       }
-      startTimer(timerRemaining);
-    }
-
-    requestAnimationFrame(() => {
-      toast.classList.add("qs-visible");
-      const rect = toast.getBoundingClientRect();
-      audioWidget.style.top = rect.bottom + 8 + "px";
-      startTimer(SHOW_MS);
     });
 
-    // Hover on either the toast or its detached audio widget pauses.
-    toast.addEventListener("mouseenter", () => pauseTimer("hover"));
-    toast.addEventListener("mouseleave", () => resumeTimer("hover"));
-    audioWidget.addEventListener("mouseenter", () => pauseTimer("hover-audio"));
-    audioWidget.addEventListener("mouseleave", () =>
-      resumeTimer("hover-audio"),
-    );
-    // Also pause while the toast has keyboard focus (accessibility).
-    toast.addEventListener("focusin", () => pauseTimer("focus"));
-    toast.addEventListener("focusout", () => resumeTimer("focus"));
-    header.querySelector(".qs-close-btn").addEventListener("click", dismiss);
+    // ---- Another verse (this one stays until the next is ready)
+    const anotherBtn = q(".b-another");
+    anotherBtn.addEventListener("click", async () => {
+      if (anotherBtn.classList.contains("is-busy")) return;
+      anotherBtn.classList.add("is-busy");
+      hold("another");
+      await loadAyah(true);
+      anotherBtn.classList.remove("is-busy");
+      release("another");
+    });
 
-    // Audio
-    const audioPlayBtn = audioWidget.querySelector(".qs-audio__play");
-    const trackEl = audioWidget.querySelector(".qs-audio__track");
-    const trackFill = audioWidget.querySelector(".qs-audio__track-fill");
-    const trackHandle = audioWidget.querySelector(".qs-audio__track-handle");
-    const timeEl = audioWidget.querySelector(".qs-audio__time");
-    const closeAudioBtn = audioWidget.querySelector(".qs-audio__close");
+    // ---- Recitation
+    const playBtn = q(".play");
+    const seek = q(".seek");
+    const timeEl = q(".time");
     let activeWord = null;
-
-    const PLAY_ICON = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.14v13.72c0 .79.87 1.27 1.54.84l10.54-6.86a1 1 0 0 0 0-1.68L8.54 4.3A1 1 0 0 0 7 5.14z"/></svg>`;
-    const PAUSE_ICON = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
-
+    const setActiveWord = (pos) => {
+      if (pos === activeWord) return;
+      wordMap.get(activeWord)?.classList.remove("qs-word--active");
+      const span = wordMap.get(pos);
+      span?.classList.add("qs-word--active");
+      if (span && verseEl.offsetHeight > body.clientHeight)
+        span.scrollIntoView({ block: "nearest" });
+      activeWord = pos;
+    };
+    const showTime = () => {
+      const total = isFinite(audioEl.duration) ? audioEl.duration : 0;
+      timeEl.textContent = `${fmtTime(audioEl.currentTime)} / ${fmtTime(total)}`;
+    };
+    const setPlaying = (playing) => {
+      playBtn.classList.toggle("is-playing", playing);
+      playBtn.innerHTML = icon(playing ? "pause" : "play");
+      playBtn.setAttribute("aria-label", playing ? "إيقاف مؤقت" : "استماع");
+      if (playing) hold("audio");
+      else release("audio");
+    };
+    playBtn.disabled = !audioUrl;
     playBtn.addEventListener("click", () => {
-      if (!audioUrl) return;
-      // While audio is playing we keep the toast on-screen; the reason
-      // is cleared when audio ends or the widget is closed below.
-      pauseTimer("audio");
-      audioWidget.style.top = toast.getBoundingClientRect().bottom + 8 + "px";
-      audioWidget.classList.add("qs-visible");
-      if (!audioEl.src) {
-        audioEl.src = audioUrl;
-        audioEl.load();
-      }
+      if (!audioEl.paused) return audioEl.pause();
+      if (!audioEl.src) audioEl.src = audioUrl;
+      q(".audio").hidden = false;
+      showTime();
       audioEl.play().catch(() => {});
     });
-
-    audioEl.addEventListener("canplay", () =>
-      trackEl.classList.remove("qs-loading"),
-    );
-    audioEl.addEventListener("play", () => {
-      audioPlayBtn.innerHTML = PAUSE_ICON;
-    });
-    audioEl.addEventListener("pause", () => {
-      audioPlayBtn.innerHTML = PLAY_ICON;
-    });
+    audioEl.addEventListener("play", () => setPlaying(true));
+    audioEl.addEventListener("pause", () => setPlaying(false));
+    audioEl.addEventListener("loadedmetadata", showTime);
     audioEl.addEventListener("ended", () => {
-      audioPlayBtn.innerHTML = PLAY_ICON;
-      audioWidget.classList.remove("qs-visible");
-      if (activeWord !== null) {
-        const prev = wordMap.get(activeWord);
-        if (prev) prev.classList.remove("qs-word--active");
-        activeWord = null;
-      }
-      // Audio finished — allow the toast to auto-dismiss again.
-      resumeTimer("audio");
+      setActiveWord(null);
+      setPlaying(false);
     });
-
     audioEl.addEventListener("timeupdate", () => {
       if (!audioEl.duration) return;
-      const pct = audioEl.currentTime / audioEl.duration;
-      trackFill.style.width = pct * 100 + "%";
-      trackHandle.style.left = pct * 100 + "%";
-      timeEl.textContent =
-        fmtTime(audioEl.currentTime) + " / " + fmtTime(audioEl.duration);
-
-      if (!segments.length || !wordMap.size) return;
+      seek.firstElementChild.style.width =
+        (audioEl.currentTime / audioEl.duration) * 100 + "%";
+      showTime();
+      if (prefs.readAlong === false || audioEl.ended) return;
       const ms = audioEl.currentTime * 1000;
-      let found = null;
-      for (const s of segments) {
-        if (s[2] <= ms && ms < s[3]) {
-          found = s[1];
-          break;
-        }
-      }
-      if (found === null || found === activeWord) return;
-      if (activeWord !== null) {
-        const prev = wordMap.get(activeWord);
-        if (prev) prev.classList.remove("qs-word--active");
-      }
-      const next = wordMap.get(found);
-      if (next) next.classList.add("qs-word--active");
-      activeWord = found;
+      const now = segments.find((s) => s[2] <= ms && ms < s[3]);
+      if (now) setActiveWord(now[1]);
     });
-
-    audioPlayBtn.addEventListener("click", () => {
-      if (audioEl.paused) audioEl.play().catch(() => {});
-      else audioEl.pause();
-    });
-
-    trackEl.addEventListener("click", (e) => {
+    seek.addEventListener("click", (e) => {
       if (!audioEl.duration) return;
-      const rect = trackEl.getBoundingClientRect();
+      const rect = seek.getBoundingClientRect();
       audioEl.currentTime =
         Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) *
         audioEl.duration;
     });
 
-    closeAudioBtn.addEventListener("click", () => {
-      audioEl.pause();
-      audioWidget.classList.remove("qs-visible");
-      resumeTimer("audio");
-    });
+    popup.show();
   }
 
   // ---- Frequency throttle ------------------------------------------------
@@ -723,9 +441,6 @@
 
     if (!force && !(await shouldShowVerse(prefs))) return;
 
-    // Dismiss any verse toast that is currently showing so the fresh
-    // one doesn't stack on top of it.
-    dismissAllVerseToasts();
     let verse = null;
     try {
       const reciterId = prefs.reciterId || RECITER_ID;
@@ -746,7 +461,7 @@
     }
     if (verse) {
       recordShown();
-      injectToast(verse, prefs);
+      await injectToast(verse, prefs);
       recordLastVerse(verse);
     }
   }
@@ -766,16 +481,6 @@
         span.dataset.tip = span.dataset.tip ? `${ar}\n${span.dataset.tip}` : ar;
         span.classList.add("qs-word--meaning");
       }
-  }
-
-  // Remove all verse toast roots (but NOT the azan silencer banner).
-  function dismissAllVerseToasts() {
-    document.querySelectorAll(".qs-root").forEach((el) => {
-      if (el.id === AZAN_BANNER_ID) return;
-      try {
-        el.remove();
-      } catch {}
-    });
   }
 
   function requestOfflineVerse() {
@@ -838,7 +543,7 @@
         return true;
       }
       if (msg.type === "qs-azan-started") {
-        showAzanSilencer(
+        showAzan(
           msg.prayerName || "الصلاة",
           (msg.duration || 60) * 1000,
         );
@@ -846,30 +551,22 @@
         return;
       }
       if (msg.type === "qs-azan-stopped") {
-        hideAzanSilencer();
+        hideAzan();
         sendResponse && sendResponse({ ok: true });
         return;
       }
       if (msg.type === "qs-prayer-reminder") {
-        showPrayerReminder(msg.prayerKey || "", msg.prayerName || "الصلاة");
+        showReminder(msg.prayerKey || "", msg.prayerName || "الصلاة");
         sendResponse && sendResponse({ ok: true });
         return;
       }
     });
   }
 
-  // ---- Live updates: background theme + prefs ---------------------------
+  // ---- Live updates ---------------------------
   if (chrome?.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
-
-      // Background theme changed → update accent + photo on existing toasts.
-      if (changes["qs_bg_theme"]) {
-        const newTheme = changes["qs_bg_theme"].newValue || "minarets";
-        document.querySelectorAll(".qs-root").forEach((r) => {
-          applyThemeToRoot(r, newTheme);
-        });
-      }
 
       // Main prefs changed → reload toast when display/audio settings changed.
       if (changes["qs_prefs"]) {
@@ -898,9 +595,9 @@
             0,
             (val.duration || 60) * 1000 - elapsed,
           );
-          if (remainingMs > 0) showAzanSilencer(val.prayerName, remainingMs);
+          if (remainingMs > 0) showAzan(val.prayerName, remainingMs);
         } else {
-          hideAzanSilencer();
+          hideAzan();
         }
       }
 
@@ -908,17 +605,15 @@
       if (changes["qs_reminder_active"]) {
         const val = changes["qs_reminder_active"].newValue;
         if (val && val.prayerName) {
-          showPrayerReminder(val.prayerKey || "", val.prayerName);
+          showReminder(val.prayerKey || "", val.prayerName);
         } else {
-          hidePrayerReminder();
+          hideReminder();
         }
       }
     });
   }
 
-  // ---- Adhan silencer banner (top-right of the page) ---------------------
-  let azanAutoHideTimer = null;
-
+  // ---- Prayer popups on a freshly opened page ----------------------------
   // On page load, check if the azan is already playing (e.g. the tab was
   // opened after the prayer time fired, or the page was refreshed mid-azan).
   if (chrome && chrome.storage && chrome.storage.local) {
@@ -933,178 +628,16 @@
             (active.duration || 60) * 1000 - elapsed,
           );
           // Only show banner if the azan hasn't already finished.
-          if (remainingMs > 0) showAzanSilencer(active.prayerName, remainingMs);
+          if (remainingMs > 0) showAzan(active.prayerName, remainingMs);
         }
         // Show reminder if it fired within the last 4 s and the tab just loaded.
         const rem = data.qs_reminder_active;
         if (rem && rem.prayerName && Date.now() - (rem.firedAt || 0) < 4000) {
-          showPrayerReminder(rem.prayerKey || "", rem.prayerName);
+          showReminder(rem.prayerKey || "", rem.prayerName);
         }
       },
     );
   }
 
-  function showAzanSilencer(prayerName, remainingMs) {
-    hideAzanSilencer();
-    const root = document.createElement("div");
-    root.id = AZAN_BANNER_ID;
-    root.className = "qs-root qs-azan-silencer";
 
-    root.innerHTML = `
-      <div class="qs-azan-silencer__card" role="alertdialog" aria-live="assertive">
-        <div class="qs-azan-silencer__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2v3"/><path d="M12 19v3"/>
-            <path d="m4.9 4.9 2.1 2.1"/><path d="m17 17 2.1 2.1"/>
-            <path d="M2 12h3"/><path d="M19 12h3"/>
-            <circle cx="12" cy="12" r="4"/>
-          </svg>
-        </div>
-        <div class="qs-azan-silencer__body">
-          <div class="qs-azan-silencer__title">حان الآن موعد صلاة ${escapeHtml(prayerName)}</div>
-          <div class="qs-azan-silencer__sub">اضغط لإسكات الأذان إذا كنت في اجتماع</div>
-        </div>
-        <div class="qs-azan-silencer__actions">
-          <button type="button" class="qs-azan-silencer__mute" aria-label="إسكات الأذان">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-              <line x1="23" y1="9" x2="17" y2="15"/>
-              <line x1="17" y1="9" x2="23" y2="15"/>
-            </svg>
-            <span>إسكات</span>
-          </button>
-          <button type="button" class="qs-azan-silencer__close" aria-label="إغلاق">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="16" height="16" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-    `;
-
-    document.documentElement.appendChild(root);
-    requestAnimationFrame(() => root.classList.add("qs-visible"));
-
-    const mute = root.querySelector(".qs-azan-silencer__mute");
-    const close = root.querySelector(".qs-azan-silencer__close");
-    if (mute) {
-      mute.addEventListener("click", () => {
-        try {
-          chrome.runtime.sendMessage({ type: "qs-stop-azan" }, () => {
-            void chrome.runtime.lastError;
-          });
-        } catch {}
-        hideAzanSilencer();
-      });
-    }
-    if (close) {
-      close.addEventListener("click", () => hideAzanSilencer());
-    }
-
-    // Auto-hide once the azan audio is expected to have finished.
-    clearTimeout(azanAutoHideTimer);
-    azanAutoHideTimer = setTimeout(hideAzanSilencer, remainingMs || 60 * 1000);
-  }
-
-  function hideAzanSilencer() {
-    clearTimeout(azanAutoHideTimer);
-    azanAutoHideTimer = null;
-    const root = document.getElementById(AZAN_BANNER_ID);
-    if (!root) return;
-    root.classList.remove("qs-visible");
-    setTimeout(() => {
-      if (root.parentNode) root.parentNode.removeChild(root);
-    }, 400);
-  }
-
-  function escapeHtml(s) {
-    return String(s).replace(
-      /[&<>"']/g,
-      (c) =>
-        ({
-          "&": "&amp;",
-          "<": "&lt;",
-          ">": "&gt;",
-          '"': "&quot;",
-          "'": "&#39;",
-        })[c],
-    );
-  }
-
-  // ---- Prayer confirmation reminder banner --------------------------------
-  const REMINDER_BANNER_ID = "qs-prayer-reminder-root";
-  let reminderAutoHideTimer = null;
-
-  function showPrayerReminder(prayerKey, prayerName) {
-    hidePrayerReminder();
-    const root = document.createElement("div");
-    root.id = REMINDER_BANNER_ID;
-    root.className = "qs-root qs-prayer-reminder";
-
-    root.innerHTML = `
-      <div class="qs-prayer-reminder__card" role="alertdialog" aria-live="polite">
-        <div class="qs-prayer-reminder__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/>
-            <polyline points="12 6 12 12 16 14"/>
-          </svg>
-        </div>
-        <div class="qs-prayer-reminder__body">
-          <div class="qs-prayer-reminder__title">هل صليت ${escapeHtml(prayerName)}؟</div>
-        </div>
-        <div class="qs-prayer-reminder__actions">
-          <button type="button" class="qs-prayer-reminder__confirm" aria-label="نعم، صليت">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14">
-              <polyline points="20 6 9 17 4 12"/>
-            </svg>
-            <span>صليت</span>
-          </button>
-        </div>
-        <div class="qs-prayer-reminder__progress" aria-hidden="true"></div>
-      </div>
-    `;
-
-    document.documentElement.appendChild(root);
-    requestAnimationFrame(() => root.classList.add("qs-visible"));
-
-    const confirmBtn = root.querySelector(".qs-prayer-reminder__confirm");
-    if (confirmBtn) {
-      confirmBtn.addEventListener("click", () => {
-        logPrayerConfirmation(prayerKey, prayerName);
-        hidePrayerReminder();
-      });
-    }
-
-    // Auto-dismiss after 12 seconds.
-    clearTimeout(reminderAutoHideTimer);
-    reminderAutoHideTimer = setTimeout(hidePrayerReminder, 12000);
-  }
-
-  function hidePrayerReminder() {
-    clearTimeout(reminderAutoHideTimer);
-    reminderAutoHideTimer = null;
-    const root = document.getElementById(REMINDER_BANNER_ID);
-    if (!root) return;
-    root.classList.remove("qs-visible");
-    setTimeout(() => {
-      if (root.parentNode) root.parentNode.removeChild(root);
-    }, 400);
-  }
-
-  function logPrayerConfirmation(prayerKey, prayerName) {
-    try {
-      if (!chrome || !chrome.storage || !chrome.storage.local) return;
-      chrome.storage.local.get(["qs_prayer_log"], (data) => {
-        const log = Array.isArray(data.qs_prayer_log) ? data.qs_prayer_log : [];
-        log.push({
-          prayerKey,
-          prayerName,
-          date: new Date().toLocaleDateString("en-CA"),
-          confirmedAt: Date.now(),
-        });
-        chrome.storage.local.set({ qs_prayer_log: log });
-      });
-    } catch {}
-  }
 })();
