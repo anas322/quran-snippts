@@ -1776,7 +1776,7 @@
   // Always-visible pinned essentials (not editable by the user).
   const ESSENTIAL_LINKS = [
     { url: "https://www.youtube.com/", name: "YouTube" },
-    { url: "https://www.instagram.com/", name: "Instagram" },
+    { url: "https://mail.google.com/", name: "Gmail" },
     { url: "https://slack.com/", name: "Slack" },
     { url: "https://www.linkedin.com/", name: "LinkedIn" },
   ];
