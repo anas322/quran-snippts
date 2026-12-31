@@ -16,6 +16,8 @@ try {
   console.warn("[QS bg] importScripts failed", e);
 }
 
+importScripts("radio.js");
+
 const STORAGE_KEY = "qs_prefs";
 const AZAN_ACTIVE_KEY = "qs_azan_active";
 const REMINDER_ACTIVE_KEY = "qs_reminder_active";
@@ -401,6 +403,7 @@ async function openVerseTab() {
 // ---- Event wiring -------------------------------------------------------
 chrome.runtime.onInstalled.addListener(() => {
   schedulePrayers();
+  followRadio();
   seedOfflineVerses().catch((err) =>
     console.warn("[QS bg] offline seed failed", err),
   );
@@ -408,8 +411,50 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 chrome.runtime.onStartup.addListener(() => {
   schedulePrayers();
+  followRadio();
   seedOfflineVerses().catch(() => {});
   configureSidePanel();
+});
+
+// ---- Quran radio --------------------------------------------------------
+// Makes the player match the person's choice (see radio.js). Safe to call at
+// any time: the player ignores it when nothing changed. While the radio is
+// on, a check every minute brings it back if Chrome closed the player.
+const RADIO_ALARM = "qs-radio-check";
+
+async function followRadio() {
+  try {
+    const { radio } = await QS_radio.get();
+    if (radio.enabled && radio.on) {
+      if (!(await chrome.alarms.get(RADIO_ALARM)))
+        chrome.alarms.create(RADIO_ALARM, { periodInMinutes: 1 });
+      await ensureOffscreen();
+      // The choice may have changed while the player was opening
+      const now = (await QS_radio.get()).radio;
+      if (!now.enabled || !now.on) return;
+      sendToPlayer({
+        type: "qs-radio-play",
+        url: QS_radio.station(now).url,
+        volume: now.volume,
+      });
+    } else {
+      chrome.alarms.clear(RADIO_ALARM);
+      chrome.storage.local.set({ [QS_radio.STATE_KEY]: "off" });
+      if (await hasOffscreenDocument()) sendToPlayer({ type: "qs-radio-stop" });
+    }
+  } catch (err) {
+    console.warn("[QS bg] radio failed", err);
+  }
+}
+
+function sendToPlayer(msg) {
+  chrome.runtime.sendMessage({ target: "offscreen", ...msg }, () => {
+    void chrome.runtime.lastError;
+  });
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[QS_radio.KEY]) followRadio();
 });
 
 // ---- Side panel --------------------------------------------------------
@@ -514,6 +559,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     schedulePrayers();
     return;
   }
+  if (alarm.name === RADIO_ALARM) {
+    followRadio();
+    return;
+  }
   const match = /^qs-prayer-(Fajr|Dhuhr|Asr|Maghrib|Isha)$/.exec(alarm.name);
   if (match) {
     // If the alarm fires more than 10 minutes late (e.g. the browser or the
@@ -576,6 +625,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "qs-stop-azan") {
     stopAzan().then(() => sendResponse({ ok: true }));
     return true;
+  }
+  if (msg.type === "qs-radio-state") {
+    chrome.storage.local.set({ [QS_radio.STATE_KEY]: msg.state });
+    return;
   }
   if (msg.type === "qs-azan-auto-ended") {
     stopAzan();

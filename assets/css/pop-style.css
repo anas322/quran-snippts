@@ -57,7 +57,7 @@ body::before {
   position: relative;
   flex: none;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-bottom: 1px solid var(--hair);
 }
 .tabs button {
@@ -78,7 +78,7 @@ body::before {
   position: absolute;
   bottom: -1px;
   right: 0;
-  width: 25%;
+  width: 20%;
   height: 2px;
   background: linear-gradient(var(--accent), var(--accent)) center / 44px 100%
     no-repeat;
@@ -227,6 +227,74 @@ body::before {
 .switch:checked::before {
   background: var(--on-accent);
   transform: translateX(-18px) rotate(-90deg);
+}
+
+/* ─── Radio ───────────────────────────────────────────────── */
+.player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0 10px;
+}
+.player b,
+.player span {
+  display: block;
+}
+.player b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.player span {
+  font-size: 11.5px;
+  color: var(--soft);
+}
+.player__play {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 54px;
+  height: 54px;
+  color: var(--on-accent);
+}
+.player__play::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: var(--star);
+  background: var(--accent);
+  transition: background-color 0.2s;
+}
+.player__play:hover::before {
+  background: var(--ink);
+}
+.player__play.is-live::before {
+  animation: turn 6s linear infinite;
+}
+@keyframes turn {
+  to {
+    rotate: 45deg;
+  }
+}
+.player__play svg {
+  width: 18px;
+  fill: currentColor;
+}
+.player:has(+ [inert]) {
+  display: none;
+}
+#qs-radio-options[inert] {
+  display: none;
+}
+#panel-radio > #qs-radio-options + .row {
+  border-top: 1px solid var(--hair);
+}
+.range {
+  width: 150px;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 /* ─── Photos: eight small windows ─────────────────────────── */

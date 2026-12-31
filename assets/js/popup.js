@@ -974,6 +974,40 @@
     selectTab(next);
   });
 
+  // ---- Quran radio ----------------------------------------------------
+  const radioEl = (name) => document.getElementById("qs-radio-" + name);
+  for (const { id, name } of QS_radio.STATIONS)
+    radioEl("station").add(new Option(name, id));
+  QS_radio.watch((radio, state) => {
+    const play = radioEl("play");
+    play.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${
+      radio.on ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4v16l13-8z"
+    }"/></svg>`;
+    play.classList.toggle("is-live", !!radio.on && state === "playing");
+    play.setAttribute("aria-label", radio.on ? "إيقاف الإذاعة" : "تشغيل الإذاعة");
+    radioEl("name").textContent = QS_radio.station(radio).name;
+    radioEl("status").textContent = QS_radio.statusText(radio, state);
+    radioEl("station").value = radio.station;
+    if (document.activeElement !== radioEl("volume"))
+      radioEl("volume").value = radio.volume;
+    radioEl("site").checked = radio.showOnSites;
+    radioEl("enabled").checked = radio.enabled;
+    radioEl("options").inert = !radio.enabled;
+  });
+  radioEl("play").addEventListener("click", () => QS_radio.toggle());
+  radioEl("station").addEventListener("change", (e) =>
+    QS_radio.set({ station: e.target.value }),
+  );
+  radioEl("volume").addEventListener("input", (e) =>
+    QS_radio.set({ volume: Number(e.target.value) }),
+  );
+  radioEl("site").addEventListener("change", (e) =>
+    QS_radio.set({ showOnSites: e.target.checked }),
+  );
+  radioEl("enabled").addEventListener("change", (e) =>
+    QS_radio.set({ enabled: e.target.checked }),
+  );
+
   // ---- Background theme picker ----------------------------------------
   const BG_THEME_KEY = "qs_bg_theme";
 

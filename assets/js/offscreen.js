@@ -1,7 +1,7 @@
 /* =========================================================
  * Quran Snippets — offscreen audio player
- * Plays the adhan when the background service worker tells
- * us to. Service workers cannot use <audio>, so we do it here.
+ * Plays the adhan and the Quran radio when the background service
+ * worker tells us to. Service workers cannot use <audio>, so we do it here.
  * ========================================================= */
 
 (function () {
@@ -15,10 +15,10 @@
   let idleTimer = null;
   function closeWhenIdle() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => window.close(), IDLE_MS);
+    idleTimer = setTimeout(() => {
+      if (!current && !radio.url) window.close();
+    }, IDLE_MS);
   }
-  closeWhenIdle();
-
   let current = null;
   let currentBlobUrl = null;
 
@@ -37,7 +37,134 @@
       current.load();
     } catch {}
     current = null;
+    radio.fade();
   }
+
+  // ---- Quran radio --------------------------------------------------------
+  // Plays until told to stop: a dropped stream is opened again, and it goes
+  // quiet (without stopping) for the azan or a recitation in a tab.
+  const radio = {
+    url: null, // set while the radio is on
+    volume: 0.8,
+    audio: null,
+    quiet: new Set(), // tabs playing a recitation
+    tries: 0,
+    retryTimer: null,
+    movedAt: 0, // when the sound last advanced
+    position: 0,
+    state: "off",
+
+    report(state) {
+      if (state === this.state) return;
+      this.state = state;
+      try {
+        chrome.runtime.sendMessage({ type: "qs-radio-state", state });
+      } catch {}
+    },
+
+    play(url, volume) {
+      this.volume = volume;
+      if (url === this.url) {
+        this.fade();
+        // The page asking may have missed the last report
+        chrome.runtime.sendMessage({ type: "qs-radio-state", state: this.state });
+        return;
+      }
+      this.url = url;
+      this.tries = 0;
+      this.state = "off";
+      this.report("connecting");
+      this.connect();
+    },
+
+    connect() {
+      clearTimeout(this.retryTimer);
+      this.drop();
+      if (!this.url) return;
+      const a = new Audio(this.url);
+      this.audio = a;
+      this.position = 0;
+      this.movedAt = Date.now();
+      a.volume = this.target();
+      a.addEventListener("playing", () => {
+        if (this.audio === a) this.report("playing");
+      });
+      a.addEventListener("error", () => this.retry(a));
+      a.addEventListener("ended", () => this.retry(a));
+      a.play().catch((err) => {
+        if (err.name !== "AbortError") this.retry(a);
+      });
+    },
+
+    // Again after 1, 2, 4… up to 30 seconds
+    retry(a) {
+      if (a !== this.audio || !this.url) return;
+      this.drop();
+      this.report(navigator.onLine ? "retrying" : "offline");
+      const wait = Math.min(30, 2 ** this.tries++) * 1000;
+      clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => this.connect(), wait);
+    },
+
+    // Streams can also freeze without an error, for example after sleep
+    check() {
+      const a = this.audio;
+      if (!a) return;
+      if (a.currentTime !== this.position) {
+        this.position = a.currentTime;
+        this.movedAt = Date.now();
+        if (a.currentTime > 10) this.tries = 0;
+      } else if (Date.now() - this.movedAt > 15000) this.retry(a);
+    },
+
+    drop() {
+      const a = this.audio;
+      this.audio = null;
+      if (!a) return;
+      a.pause();
+      a.removeAttribute("src");
+      a.load();
+    },
+
+    stop() {
+      this.url = null;
+      this.state = "off";
+      clearTimeout(this.retryTimer);
+      this.drop();
+      closeWhenIdle();
+    },
+
+    target() {
+      return current || this.quiet.size ? 0 : this.volume;
+    },
+
+    fadeTimer: null,
+    fade() {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = setInterval(() => {
+        const a = this.audio;
+        const gap = a ? this.target() - a.volume : 0;
+        if (Math.abs(gap) < 0.05) {
+          if (a) a.volume = this.target();
+          clearInterval(this.fadeTimer);
+        } else a.volume += Math.sign(gap) * 0.05;
+      }, 30);
+    },
+  };
+  setInterval(() => radio.check(), 5000);
+  addEventListener("online", () => {
+    if (radio.url && !radio.audio) radio.connect();
+  });
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name !== "qs-radio-quiet") return;
+    radio.quiet.add(port);
+    radio.fade();
+    port.onDisconnect.addListener(() => {
+      radio.quiet.delete(port);
+      radio.fade();
+    });
+  });
+  closeWhenIdle();
 
   // Fetch the audio and strip any leading NUL padding. Some CDN files
   // (notably islamcan.com/audio/adhan/azan2.mp3 and azan9.mp3) begin
@@ -117,11 +244,12 @@
       } catch {}
     });
     current = a;
+    radio.fade();
     const p = a.play();
     if (p && typeof p.catch === "function") {
       p.catch((err) => {
         console.warn("[QS offscreen] play() rejected", err);
-        if (current === a) closeWhenIdle();
+        if (current === a) stop();
       });
     }
   }
@@ -134,6 +262,10 @@
     } else if (msg.type === "qs-stop-azan") {
       stop();
       sendResponse && sendResponse({ ok: true });
+    } else if (msg.type === "qs-radio-play" && msg.url) {
+      radio.play(msg.url, msg.volume);
+    } else if (msg.type === "qs-radio-stop") {
+      radio.stop();
     } else if (msg.type === "qs-offscreen-ping") {
       sendResponse && sendResponse({ ok: true, ready: true });
     }

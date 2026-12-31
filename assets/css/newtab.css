@@ -224,6 +224,66 @@ button {
   font-weight: 600;
 }
 
+/* Quran radio, under the date. It hangs over the empty corner beside the
+   arch, so the arch keeps its height. */
+.nt__radio {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 10px 0 -54px;
+}
+.nt__radio-play {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--on-accent);
+}
+.nt__radio-play::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: var(--star);
+  background: var(--accent);
+  transition: background-color 0.2s;
+}
+.nt__radio-play:hover::before {
+  background: var(--ink);
+}
+.nt__radio-play.is-playing::before {
+  animation: nt-turn 6s linear infinite;
+}
+.nt__radio-play svg {
+  width: 15px;
+  height: 15px;
+}
+.nt__radio-name {
+  padding: 4px 6px;
+  border-radius: 10px;
+  text-align: start;
+  line-height: 1.45;
+}
+.nt__radio-name:hover {
+  background: rgb(255 250 242 / 0.12);
+}
+.nt__radio-name :is(b, span) {
+  display: block;
+}
+.nt__radio-name b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.nt__radio-name span {
+  color: var(--soft);
+  font-size: 12px;
+}
+
 /* Shortcuts */
 .nt__dock-inner {
   display: flex;
@@ -745,6 +805,82 @@ button {
   position: absolute;
   opacity: 0;
 }
+.nt__sheet--right {
+  left: auto;
+  right: 16px;
+}
+.nt__sheet .nt__line-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 46px;
+  cursor: pointer;
+}
+.nt__sheet .nt__line-row input {
+  position: static;
+  opacity: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.nt__line-row [type="range"] {
+  width: 170px;
+}
+.nt__sheet .nt__line-row [role="switch"] {
+  appearance: none;
+  width: 44px;
+  height: 25px;
+  border-radius: 99px;
+  background: rgb(255 250 242 / 0.2);
+  transition: background-color 0.25s;
+}
+.nt__line-row [role="switch"]::before {
+  content: "";
+  display: block;
+  width: 19px;
+  height: 19px;
+  margin: 3px;
+  clip-path: var(--star);
+  background: var(--ink);
+  transition: transform 0.4s var(--glide);
+}
+.nt__line-row [role="switch"]:checked {
+  background: var(--accent);
+}
+.nt__line-row [role="switch"]:checked::before {
+  background: var(--on-accent);
+  transform: translateX(-19px) rotate(-90deg);
+}
+.nt__stations {
+  margin-bottom: 14px;
+}
+.nt__stations label {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+.nt__stations span {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.nt__stations label:hover span {
+  background: rgb(255 250 242 / 0.1);
+}
+.nt__stations input:checked + span {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+.nt__stations input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.nt__sheet-note {
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 1.7;
+}
 .nt__seg {
   margin-bottom: 20px;
 }
@@ -921,15 +1057,21 @@ button {
 
 /* ─── Zen: the arch, the verse, nothing else ──────────────── */
 html[data-ui-style="zen"]
-  :is(.nt__today, .nt__dock, .nt__streak, .nt__foot, #nt-sc-refresh) {
+  :is(.nt__today > :not(.nt__radio), .nt__dock, .nt__streak, .nt__foot, #nt-sc-refresh) {
   display: none;
 }
 html[data-ui-style="zen"] .nt__top {
-  display: block;
+  grid-template-columns: 1fr auto;
+}
+html[data-ui-style="zen"] .nt__radio {
+  margin-top: 0;
 }
 
 /* ─── Smaller windows ─────────────────────────────────────── */
 @media (max-width: 1240px) {
+  .nt__radio {
+    margin-bottom: 0;
+  }
   .nt__top {
     grid-template-columns: 1fr auto;
   }
@@ -1118,6 +1260,9 @@ html[data-ui-style="zen"] .nt__top {
   opacity: 0;
   translate: -48px 0;
 }
+.nt__sheet--right[hidden] {
+  translate: 48px 0;
+}
 .nt__link-overlay[hidden],
 .nt__report-overlay[hidden] {
   opacity: 0;
@@ -1136,6 +1281,9 @@ html[data-ui-style="zen"] .nt__top {
   .nt__sheet {
     opacity: 0;
     translate: -48px 0;
+  }
+  .nt__sheet--right {
+    translate: 48px 0;
   }
   .nt__link-overlay,
   .nt__report-overlay {

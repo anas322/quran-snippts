@@ -15,6 +15,13 @@
           <div class="nt__hijri" id="nt-date-hijri"></div>
           <div class="nt__greg" id="nt-date-gregorian"></div>
           <div class="nt__greet" id="nt-greet"></div>
+          <!-- Quran radio: star = play/stop, name = its settings -->
+          <div class="nt__radio" id="nt-radio" role="group" aria-label="إذاعة القرآن" hidden>
+            <button class="nt__radio-play" id="nt-radio-play" type="button"></button>
+            <button class="nt__radio-name" id="nt-radio-btn" type="button" aria-expanded="false" aria-controls="nt-radio-sheet" title="إعدادات الإذاعة">
+              <b>إذاعة القرآن</b><span id="nt-radio-status"></span>
+            </button>
+          </div>
         </div>
 
         <nav class="nt__dock" aria-label="روابط سريعة">
@@ -113,6 +120,11 @@
         <button class="nt__mini" id="nt-look-close" type="button" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
       <fieldset class="nt__seg">
+        <legend>إذاعة القرآن</legend>
+        <label><input type="radio" name="nt-radio-enabled" value="on" /><span>مفعّلة</span></label>
+        <label><input type="radio" name="nt-radio-enabled" value="off" /><span>معطّلة</span></label>
+      </fieldset>
+      <fieldset class="nt__seg">
         <legend>الواجهة</legend>
         <label><input type="radio" name="nt-ui" value="classic" /><span>كاملة</span></label>
         <label><input type="radio" name="nt-ui" value="zen" /><span>زن: الآية فقط</span></label>
@@ -162,6 +174,25 @@
           </label>
         </div>
       </fieldset>
+    </aside>
+
+    <!-- ═══════ Quran radio panel ═════════ -->
+    <aside class="nt__sheet nt__sheet--right" id="nt-radio-sheet" aria-labelledby="nt-radio-title" hidden>
+      <div class="nt__sheet-head">
+        <h2 id="nt-radio-title">إذاعة القرآن</h2>
+        <button class="nt__mini" id="nt-radio-close" type="button" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+      <fieldset>
+        <legend>المحطة</legend>
+        <div class="nt__stations" id="nt-radio-stations"></div>
+      </fieldset>
+      <label class="nt__line-row">الصوت
+        <input id="nt-radio-volume" type="range" min="0.05" max="1" step="0.05" />
+      </label>
+      <label class="nt__line-row">زر صغير في المواقع
+        <input id="nt-radio-site" type="checkbox" role="switch" />
+      </label>
+      <p class="nt__sheet-note">تستمر الإذاعة في كل التبويبات حتى توقفها بنفسك، وتعود عند فتح المتصفح. تهدأ تلقائيًا وقت الأذان وعند سماع آية.</p>
     </aside>
 
     <!-- ═══════ Add-link modal ═════════ -->
@@ -260,6 +291,7 @@
     <script src="/assets/js/data/duas.js"></script>
     <script src="/assets/js/data/word-meanings.js"></script>
     <script src="/assets/js/arch-popup.js"></script>
+    <script src="/assets/js/radio.js"></script>
     <script src="/assets/js/newtab.js"></script>
   </body>
 </html>

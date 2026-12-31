@@ -381,6 +381,10 @@
 
   const toAr = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
   const $ = (id) => document.getElementById(id);
+  const PLAY_SVG =
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.14v13.72c0 .79.87 1.27 1.54.84l10.54-6.86a1 1 0 0 0 0-1.68L8.54 4.3A1 1 0 0 0 7 5.14z"/></svg>';
+  const PAUSE_SVG =
+    '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
 
   let shareData = null;
   let onReciterChange = null; // set by the verse currently on screen
@@ -626,10 +630,6 @@
     const audioEl = document.createElement("audio");
     audioEl.preload = "auto";
 
-    const PLAY_SVG =
-      '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.14v13.72c0 .79.87 1.27 1.54.84l10.54-6.86a1 1 0 0 0 0-1.68L8.54 4.3A1 1 0 0 0 7 5.14z"/></svg>';
-    const PAUSE_SVG =
-      '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
 
     const playPauseBtn = el("button", {
       class: "nt__player-btn",
@@ -841,6 +841,7 @@
       else audioEl.pause();
     });
 
+    QS_radio.quietDuring(audioEl);
     audioEl.addEventListener("play", () => {
       playPauseBtn.innerHTML = PAUSE_SVG;
       playBtn.classList.add("is-playing");
@@ -1694,11 +1695,14 @@
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     toggleLook(false);
+    toggleRadioSheet(false);
     const report = $("nt-report-overlay");
     if (report) report.hidden = true;
   });
   $("nt-look")?.addEventListener("change", (e) => {
     const { name, value } = e.target;
+    if (name === "nt-radio-enabled")
+      return QS_radio.set({ enabled: value === "on" });
     const isTheme = name === "nt-theme";
     if (isTheme) switchLook("data-bg-theme", applyBgTheme, value);
     else switchLook("data-ui-style", applyUiStyle, value);
@@ -1706,6 +1710,59 @@
       chrome.storage.local.set({
         [isTheme ? BG_THEME_KEY : UI_STYLE_KEY]: value,
       });
+  });
+
+  // ═══════ QURAN RADIO ═══════════════════════════════════════
+  // Playing happens in the background (see radio.js); this only shows and
+  // changes the person's choices.
+  function toggleRadioSheet(show) {
+    const sheet = $("nt-radio-sheet");
+    if (sheet.hidden === !show) return;
+    if (show) toggleLook(false);
+    sheet.hidden = !show;
+    $("nt-radio-btn").setAttribute("aria-expanded", String(show));
+    (show ? $("nt-radio-close") : $("nt-radio-btn")).focus();
+  }
+  $("nt-radio-btn").addEventListener("click", () =>
+    toggleRadioSheet($("nt-radio-sheet").hidden),
+  );
+  $("nt-radio-close").addEventListener("click", () => toggleRadioSheet(false));
+  $("nt-radio-play").addEventListener("click", () => QS_radio.toggle());
+  $("nt-radio-stations").innerHTML = QS_radio.STATIONS.map(
+    ({ id, name }) =>
+      `<label><input type="radio" name="nt-station" value="${id}" /><span>${name}</span></label>`,
+  ).join("");
+  $("nt-radio-stations").addEventListener("change", (e) =>
+    QS_radio.set({ station: e.target.value }),
+  );
+  $("nt-radio-volume").addEventListener("input", (e) =>
+    QS_radio.set({ volume: Number(e.target.value) }),
+  );
+  $("nt-radio-site").addEventListener("change", (e) =>
+    QS_radio.set({ showOnSites: e.target.checked }),
+  );
+  const pick = (name, value) => {
+    const input = document.querySelector(`[name="${name}"][value="${value}"]`);
+    if (input) input.checked = true;
+  };
+  QS_radio.watch((radio, state) => {
+    $("nt-radio").hidden = !radio.enabled;
+    if (!radio.enabled) toggleRadioSheet(false);
+    const play = $("nt-radio-play");
+    play.innerHTML = radio.on ? PAUSE_SVG : PLAY_SVG;
+    play.classList.toggle("is-playing", !!radio.on && state === "playing");
+    play.setAttribute("aria-label", radio.on ? "إيقاف الإذاعة" : "تشغيل الإذاعة");
+    $("nt-radio-status").textContent =
+      radio.on && state === "playing"
+        ? QS_radio.station(radio).name.replace("إذاعة القرآن الكريم ", "")
+        : radio.on
+          ? QS_radio.statusText(radio, state)
+          : "اضغط النجمة للاستماع";
+    pick("nt-station", QS_radio.station(radio).id);
+    pick("nt-radio-enabled", radio.enabled ? "on" : "off");
+    $("nt-radio-site").checked = radio.showOnSites;
+    if (document.activeElement !== $("nt-radio-volume"))
+      $("nt-radio-volume").value = radio.volume;
   });
 
   // Refresh prayer timings once a minute; move the sun and countdown once a second.

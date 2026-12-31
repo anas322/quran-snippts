@@ -104,8 +104,13 @@ self.QS_arch = (function () {
 
   // ---- Stacking: popups open together sit under each other ----------------
   const stack = []; // open popups, top one first
+  let baseTop = 0; // kept free for the radio button
+  function setTop(px) {
+    baseTop = px;
+    arrange();
+  }
   function arrange() {
-    let top = 12;
+    let top = 12 + baseTop;
     for (const { card } of stack) {
       card.style.setProperty("--top", `${top}px`);
       top += card.offsetHeight + 8;
@@ -397,6 +402,10 @@ self.QS_arch = (function () {
 
   return {
     ready,
+    loadSheet,
+    applyTheme,
+    savedTheme,
+    setTop,
     open,
     icon,
     showAzan,

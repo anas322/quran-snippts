@@ -271,6 +271,7 @@
     else if (letters > 110) verseEl.classList.add("is-mid");
 
     const audioEl = document.createElement("audio");
+    QS_radio.quietDuring(audioEl);
     popup.onclose = () => audioEl.pause();
     q(".b-close").addEventListener("click", () => popup.close());
 
