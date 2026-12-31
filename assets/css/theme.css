@@ -1,0 +1,278 @@
+/* =========================================================
+   Quran Snippets — shared by the icon panel and the side panel
+   Fonts, the colours of each photo (same as the new tab page),
+   the next-prayer arch and the buttons.
+   ========================================================= */
+
+@font-face {
+  font-family: "QS UI";
+  src: url("/assets/fonts/Alexandria-arabic.woff2") format("woff2");
+  font-weight: 400 600;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "QS UI";
+  src: url("/assets/fonts/Alexandria-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  unicode-range: U+0000-024F, U+2000-206F;
+}
+@font-face {
+  font-family: "QS Quran";
+  src: url("/assets/fonts/AmiriQuran-arabic.woff2") format("woff2");
+}
+
+:root {
+  --photo: none;
+  --accent: #7fd8c4;
+  --on-accent: #04281f;
+  --pane: 9 38 42;
+  --ink: #fffaf2;
+  --soft: rgb(255 250 242 / 0.8);
+  --hair: rgb(255 250 242 / 0.16);
+  --fill: rgb(255 250 242 / 0.1);
+  --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --star: polygon(
+    50% 0, 64.6% 14.6%, 85.4% 14.6%, 85.4% 35.4%, 100% 50%, 85.4% 64.6%,
+    85.4% 85.4%, 64.6% 85.4%, 50% 100%, 35.4% 85.4%, 14.6% 85.4%,
+    14.6% 64.6%, 0 50%, 14.6% 35.4%, 14.6% 14.6%, 35.4% 14.6%
+  );
+}
+html[data-bg-theme="glass"] {
+  --photo: linear-gradient(200deg, #0d5f63, #0b2f45 55%, #0a1c30);
+}
+html[data-bg-theme="reading"] {
+  --photo: url("/assets/images/background/aaron-burden-6jYoil2GhVk-unsplash.jpg");
+  --accent: #ffc27a;
+  --on-accent: #2b1604;
+  --pane: 30 17 12;
+}
+html[data-bg-theme="minarets"] {
+  --photo: url("/assets/images/background/ali-arif-soydas-uwzPks8CE3k-unsplash.jpg");
+  --accent: #ffb877;
+  --on-accent: #2b1505;
+  --pane: 31 24 20;
+}
+html[data-bg-theme="storm"] {
+  --photo: url("/assets/images/background/breno-machado-in9-n0JwgZ0-unsplash.jpg");
+  --accent: #e3b0f5;
+  --on-accent: #2a0f36;
+  --pane: 22 14 30;
+}
+html[data-bg-theme="mosque"] {
+  --photo: url("/assets/images/background/david-monje-8vyCtLPlEBo-unsplash.jpg");
+  --accent: #8fd6d9;
+  --on-accent: #06282b;
+  --pane: 24 14 12;
+}
+html[data-bg-theme="space"] {
+  --photo: url("/assets/images/background/nasa-Q1p7bh3SHj8-unsplash.jpg");
+  --accent: #ffd08a;
+  --on-accent: #2a1903;
+  --pane: 6 14 30;
+}
+html[data-bg-theme="crescent"] {
+  --photo: url("/assets/images/background/mosque-crescent.png");
+  --accent: #ffd27f;
+  --on-accent: #2e1a02;
+  --pane: 44 27 12;
+}
+html[data-bg-theme="valley"] {
+  --photo: url("/assets/images/background/golden-valley.png");
+  --accent: #ff9f6b;
+  --on-accent: #330f02;
+  --pane: 10 20 44;
+}
+
+/* ─── Base ────────────────────────────────────────────────── */
+* {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html {
+  color-scheme: dark;
+  background: rgb(var(--pane));
+}
+button,
+select {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dedication {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 400;
+  text-align: center;
+}
+.dedication b {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* ─── Next prayer ─────────────────────────────────────────── */
+.arch {
+  position: relative;
+  flex: none;
+  height: 140px;
+  margin-top: 8px;
+  padding-top: 32px;
+  text-align: center;
+}
+.arch svg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: visible;
+}
+.arch path {
+  fill: none;
+}
+.arch .arch__pane {
+  fill: rgb(var(--pane) / 0.62);
+}
+.arch pattern path {
+  stroke: var(--accent);
+}
+.arch .arch__lattice {
+  fill: url(#khatam);
+  opacity: 0.34;
+}
+.arch__track {
+  stroke: rgb(255 250 242 / 0.36);
+  stroke-width: 1.5;
+}
+.arch__fill {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-dasharray: var(--progress, 0) 1;
+  transition: stroke-dasharray 1.1s var(--glide);
+}
+.arch__star {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 17px;
+  height: 17px;
+  clip-path: var(--star);
+  background: var(--accent);
+  offset-path: path("M346 138V50C346 24 262 14 174 4C86 14 2 24 2 50V138");
+  offset-distance: calc(var(--progress, 0) * 100%);
+  offset-rotate: 0deg;
+  transition: offset-distance 1.1s var(--glide);
+}
+/* Nothing to measure yet: no city, or the times didn't load */
+.arch:not([style*="--progress"]) :is(.arch__star, .arch__fill) {
+  visibility: hidden;
+}
+.pop-prayer__next-label {
+  font-size: 11px;
+  color: var(--soft);
+}
+.pop-prayer__next-name {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--accent);
+}
+.pop-prayer__next-time {
+  font-size: 14px;
+  font-weight: 500;
+}
+.pop-prayer__next-time span {
+  font-weight: 400;
+  color: var(--soft);
+}
+.pop-prayer__hint {
+  padding: 18px 40px 0;
+}
+
+.pop-prayer__list {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin-top: 8px;
+  text-align: center;
+}
+.pop-prayer__row {
+  display: grid;
+  padding: 4px 0;
+  border-radius: 10px;
+}
+.pop-prayer__name {
+  font-size: 11px;
+  color: var(--soft);
+}
+.pop-prayer__time {
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pop-prayer__row--next {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.pop-prayer__row--next .pop-prayer__name {
+  color: inherit;
+}
+
+/* ─── Buttons ─────────────────────────────────────────────── */
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  border-radius: 99px;
+  background: var(--fill);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition:
+    background-color 0.2s,
+    scale 0.25s var(--glide);
+}
+.button:hover {
+  background: rgb(255 250 242 / 0.2);
+}
+.button:active {
+  scale: 0.97;
+}
+.button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.button--main {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.button--main:hover {
+  background: var(--ink);
+}
+.button svg {
+  width: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

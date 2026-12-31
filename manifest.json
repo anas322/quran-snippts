@@ -3,7 +3,7 @@
 
   "name": "Quran Snippets",
   "description": "آية قرآنية مع التلاوة والتفسير ومعاني الكلمات، ومواقيت الصلاة والأدعية، في كل تبويب جديد وأثناء التصفح.",
-  "version": "1.10.1",
+  "version": "1.12.2",
   "icons": {
     "16": "/assets/images/icons/icon16.png",
     "32": "/assets/images/icons/icon32.png",

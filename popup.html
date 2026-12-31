@@ -3,370 +3,223 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/assets/css/theme.css" />
     <link rel="stylesheet" href="/assets/css/pop-style.css" />
     <title>Quran Snippets</title>
   </head>
 
   <body>
-    <header class="pop-header">
-      <h1>صدقة جارية</h1>
-      <p class="pop-dedication">لأم صديقي محمد هدهود رحمها الله</p>
-    </header>
+    <h1 class="dedication">
+      <b>صدقة جارية</b> لأم صديقي محمد هدهود رحمها الله
+    </h1>
 
-    <!-- Quick actions: always visible at the top -->
-    <div class="pop-quick">
-      <button type="button" class="pop-quick__btn" id="qs-open-sidepanel-top">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="3" y="3" width="18" height="18" rx="2" />
-          <line x1="15" y1="3" x2="15" y2="21" />
+    <!-- The arch fills from its right foot as the next prayer comes closer -->
+    <section class="arch" aria-label="الصلاة القادمة">
+      <svg viewBox="0 0 348 140" aria-hidden="true">
+        <defs>
+          <pattern id="khatam" width="44" height="44" viewBox="0 0 48 48" patternUnits="userSpaceOnUse" patternTransform="translate(152 4)">
+            <path d="M24 0L48 24L24 48L0 24ZM7 7H41V41H7ZM24 14L34 24L24 34L14 24ZM17 17H31V31H17Z" />
+          </pattern>
+          <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#fff" />
+            <stop offset="0.8" stop-color="#fff" stop-opacity="0" />
+          </linearGradient>
+          <mask id="mask"><rect width="348" height="140" fill="url(#fade)" /></mask>
+          <!-- Same arch, as a window for the photo choices -->
+          <clipPath id="window" clipPathUnits="objectBoundingBox">
+            <path d="M.5 0C.72 .1 1 .16 1 .42V.92Q1 1 .9 1H.1Q0 1 0 .92V.42C0 .16 .28 .1 .5 0Z" />
+          </clipPath>
+        </defs>
+        <path class="arch__pane" d="M346 138V50C346 24 262 14 174 4C86 14 2 24 2 50V138Z" />
+        <g mask="url(#mask)"><path class="arch__lattice" d="M346 138V50C346 24 262 14 174 4C86 14 2 24 2 50V138Z" /></g>
+        <path class="arch__track" d="M346 138V50C346 24 262 14 174 4C86 14 2 24 2 50V138Z" />
+        <path class="arch__fill" pathLength="1" d="M346 138V50C346 24 262 14 174 4C86 14 2 24 2 50V138" />
+      </svg>
+      <i class="arch__star"></i>
+      <div class="pop-prayer__next" id="qs-prayer-next" hidden></div>
+      <p class="pop-prayer__hint" id="qs-prayer-hint">
+        اختر دولتك ومدينتك لعرض مواقيت الصلاة
+      </p>
+    </section>
+    <div class="pop-prayer__list" id="qs-prayer-list" hidden></div>
+
+    <div class="actions">
+      <button type="button" class="button button--main" id="qs-show-now">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
         </svg>
-        <span>اللوحة الجانبية</span>
+        إظهار آية الآن
+      </button>
+      <button type="button" class="button" id="qs-open-sidepanel">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15 3v18" />
+        </svg>
+        اللوحة الجانبية
       </button>
     </div>
 
-    <p class="pop-dua">
+    <main class="sheet">
+      <div class="tabs" role="tablist" aria-label="الإعدادات">
+        <button type="button" role="tab" id="tab-verse" aria-controls="panel-verse" aria-selected="true">الآية</button>
+        <button type="button" role="tab" id="tab-prayer" aria-controls="panel-prayer" aria-selected="false" tabindex="-1">الصلاة</button>
+        <button type="button" role="tab" id="tab-photo" aria-controls="panel-photo" aria-selected="false" tabindex="-1">الخلفية</button>
+        <button type="button" role="tab" id="tab-dua" aria-controls="panel-dua" aria-selected="false" tabindex="-1">الدعاء</button>
+      </div>
+
+      <div class="panels">
+        <section role="tabpanel" id="panel-verse" aria-labelledby="tab-verse">
+          <div class="row">
+            <label for="qs-reciter">القارئ</label>
+            <select id="qs-reciter" class="pop-select"></select>
+          </div>
+          <div class="row">
+            <label for="qs-frequency">عرض الآية</label>
+            <select id="qs-frequency" class="pop-select">
+              <option value="always">عند كل صفحة جديدة</option>
+              <option value="hourly">مرة كل ساعة</option>
+              <option value="daily">مرة كل يوم</option>
+              <option value="off">إيقاف</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="qs-theme">الموضوع</label>
+            <select id="qs-theme" class="pop-select"></select>
+          </div>
+          <div class="row">
+            <label for="qs-tafsir">التفسير</label>
+            <select id="qs-tafsir" class="pop-select"></select>
+          </div>
+          <div class="row">
+            <label for="qs-translation">الترجمة الإنجليزية</label>
+            <input id="qs-translation" class="switch" type="checkbox" role="switch" />
+          </div>
+          <div class="row">
+            <label for="qs-readalong">تتبّع الكلمات مع التلاوة</label>
+            <input id="qs-readalong" class="switch" type="checkbox" role="switch" />
+          </div>
+          <div class="row">
+            <label for="qs-wordbyword">معاني الكلمات</label>
+            <input id="qs-wordbyword" class="switch" type="checkbox" role="switch" />
+          </div>
+          <div class="row" id="qs-wordlang-row">
+            <label for="qs-wordlang">لغة المعاني</label>
+            <select id="qs-wordlang" class="pop-select">
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+              <option value="both">العربية + English</option>
+            </select>
+            <p class="note">
+              العربية تشرح الكلمات الغريبة فقط، وتحتها خط منقّط. المصدر: السراج
+              في بيان غريب القرآن،
+              <a href="https://quranenc.com/ar/browse/arabic_seraj" target="_blank" rel="noopener noreferrer">QuranEnc.com</a>
+            </p>
+          </div>
+        </section>
+
+        <section role="tabpanel" id="panel-prayer" aria-labelledby="tab-prayer" hidden>
+          <div class="row">
+            <label for="qs-country">الدولة</label>
+            <select id="qs-country" class="pop-select"></select>
+          </div>
+          <div class="row">
+            <label for="qs-city">المدينة</label>
+            <select id="qs-city" class="pop-select"></select>
+          </div>
+          <div class="row">
+            <label for="qs-method">طريقة الحساب</label>
+            <select id="qs-method" class="pop-select">
+              <option value="5">مصر</option>
+              <option value="4">أم القرى</option>
+              <option value="3">رابطة العالم الإسلامي</option>
+              <option value="2">ISNA</option>
+              <option value="8">الخليج</option>
+              <option value="9">الكويت</option>
+              <option value="10">قطر</option>
+              <option value="13">ديانت تركيا</option>
+              <option value="1">كراتشي</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="qs-notify">إشعارات الصلاة</label>
+            <input id="qs-notify" class="switch" type="checkbox" role="switch" />
+          </div>
+          <div class="row">
+            <label for="qs-reminder">تذكير «هل صليت؟»</label>
+            <input id="qs-reminder" class="switch" type="checkbox" role="switch" />
+          </div>
+          <div class="row">
+            <label for="qs-azan">تشغيل الأذان</label>
+            <input id="qs-azan" class="switch" type="checkbox" role="switch" />
+          </div>
+          <div class="row">
+            <label for="qs-azan-reciter">صوت الأذان</label>
+            <select id="qs-azan-reciter" class="pop-select"></select>
+          </div>
+          <div class="actions">
+            <button type="button" class="button" id="qs-test-azan">تجربة الأذان</button>
+            <button type="button" class="button" id="qs-stop-azan">إيقاف</button>
+          </div>
+        </section>
+
+        <section role="tabpanel" id="panel-photo" aria-labelledby="tab-photo" hidden>
+          <div class="pop-bg__grid" id="qs-bg-grid">
+            <button type="button" class="pop-bg__swatch" data-theme="glass" aria-pressed="false">
+              <span class="window"><i></i></span>
+              زجاجي
+            </button>
+            <button type="button" class="pop-bg__swatch" data-theme="reading" aria-pressed="false">
+              <span class="window"><img src="/assets/images/background/thumbs/aaron-burden-6jYoil2GhVk-unsplash.jpg" alt="" /></span>
+              طفل يقرأ
+            </button>
+            <button type="button" class="pop-bg__swatch" data-theme="minarets" aria-pressed="false">
+              <span class="window"><img src="/assets/images/background/thumbs/ali-arif-soydas-uwzPks8CE3k-unsplash.jpg" alt="" /></span>
+              مآذن الغروب
+            </button>
+            <button type="button" class="pop-bg__swatch" data-theme="storm" aria-pressed="false">
+              <span class="window"><img src="/assets/images/background/thumbs/breno-machado-in9-n0JwgZ0-unsplash.jpg" alt="" /></span>
+              عاصفة
+            </button>
+            <button type="button" class="pop-bg__swatch" data-theme="mosque" aria-pressed="false">
+              <span class="window"><img src="/assets/images/background/thumbs/david-monje-8vyCtLPlEBo-unsplash.jpg" alt="" /></span>
+              داخل المسجد
+            </button>
+            <button type="button" class="pop-bg__swatch" data-theme="space" aria-pressed="false">
+              <span class="window"><img src="/assets/images/background/thumbs/nasa-Q1p7bh3SHj8-unsplash.jpg" alt="" /></span>
+              الأرض من الفضاء
+            </button>
+            <button type="button" class="pop-bg__swatch" data-theme="crescent" aria-pressed="false">
+              <span class="window"><img src="/assets/images/background/thumbs/mosque-crescent.jpg" alt="" /></span>
+              وادي ذهبي
+            </button>
+            <button type="button" class="pop-bg__swatch" data-theme="valley" aria-pressed="false">
+              <span class="window"><img src="/assets/images/background/thumbs/golden-valley.jpg" alt="" /></span>
+              مسجد وهلال
+            </button>
+          </div>
+          <p class="note">تظهر في التبويب الجديد وفي النوافذ المنبثقة وهنا.</p>
+        </section>
+
+        <section role="tabpanel" id="panel-dua" aria-labelledby="tab-dua" hidden>
+          <p class="dua">
       اللَّهمَّ اغْفِرْ لحيِّنا وميِّتِنا وشاهدنا وغائبِنا وصغيرنا وكبيرنا
       وذكَرنا وأُنثانا. اللَّهمَّ من أحييتَه مِنّا فأحْيِه على الإسلام، ومن
       توفَّيتَه مِنّا فتوفَّه على الإيمان. اللَّهمَّ لا تحرمنا أجرَه ولا
       تُضلَّنا بعدَه.
-    </p>
-
-    <section class="pop-settings" aria-label="Settings">
-      <h2 class="pop-section__title">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="3" />
-          <path
-            d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-          />
-        </svg>
-        <span>الإعدادات</span>
-      </h2>
-
-      <div class="pop-row">
-        <label for="qs-reciter">القارئ</label>
-        <select id="qs-reciter" class="pop-select"></select>
+          </p>
+        </section>
       </div>
+    </main>
 
-      <div class="pop-row">
-        <label for="qs-theme">الموضوع</label>
-        <select id="qs-theme" class="pop-select"></select>
-      </div>
-
-      <div class="pop-row">
-        <label for="qs-tafsir">التفسير</label>
-        <select id="qs-tafsir" class="pop-select"></select>
-      </div>
-
-      <div class="pop-row">
-        <label for="qs-frequency">عرض الآية</label>
-        <select id="qs-frequency" class="pop-select">
-          <option value="always">عند كل صفحة جديدة</option>
-          <option value="hourly">مرة كل ساعة</option>
-          <option value="daily">مرة كل يوم</option>
-          <option value="off">إيقاف</option>
-        </select>
-      </div>
-
-      <!-- ── Background theme picker ── -->
-      <div class="pop-bg">
-        <label class="pop-bg__label">خلفية التبويب الجديد</label>
-        <div class="pop-bg__grid" id="qs-bg-grid">
-          <button
-            type="button"
-            class="pop-bg__swatch pop-bg__swatch--glass"
-            data-theme="glass"
-            title="زجاجي"
-            aria-label="زجاجي"
-          >
-            <span class="pop-bg__swatch-label">✨</span>
-          </button>
-          <button
-            type="button"
-            class="pop-bg__swatch"
-            data-theme="reading"
-            title="طفل يقرأ"
-            aria-label="طفل يقرأ"
-            style="
-              background-image: url(&quot;/assets/images/background/aaron-burden-6jYoil2GhVk-unsplash.jpg&quot;);
-            "
-          ></button>
-          <button
-            type="button"
-            class="pop-bg__swatch"
-            data-theme="minarets"
-            title="مآذن الغروب"
-            aria-label="مآذن الغروب"
-            style="
-              background-image: url(&quot;/assets/images/background/ali-arif-soydas-uwzPks8CE3k-unsplash.jpg&quot;);
-            "
-          ></button>
-          <button
-            type="button"
-            class="pop-bg__swatch"
-            data-theme="storm"
-            title="عاصفة"
-            aria-label="عاصفة"
-            style="
-              background-image: url(&quot;/assets/images/background/breno-machado-in9-n0JwgZ0-unsplash.jpg&quot;);
-            "
-          ></button>
-          <button
-            type="button"
-            class="pop-bg__swatch"
-            data-theme="mosque"
-            title="داخل المسجد"
-            aria-label="داخل المسجد"
-            style="
-              background-image: url(&quot;/assets/images/background/david-monje-8vyCtLPlEBo-unsplash.jpg&quot;);
-            "
-          ></button>
-          <button
-            type="button"
-            class="pop-bg__swatch"
-            data-theme="space"
-            title="الأرض من الفضاء"
-            aria-label="الأرض من الفضاء"
-            style="
-              background-image: url(&quot;/assets/images/background/nasa-Q1p7bh3SHj8-unsplash.jpg&quot;);
-            "
-          ></button>
-          <button
-            type="button"
-            class="pop-bg__swatch"
-            data-theme="crescent"
-            title="مسجد وهلال"
-            aria-label="مسجد وهلال"
-            style="
-              background-image: url(&quot;/assets/images/background/mosque-crescent.png&quot;);
-            "
-          ></button>
-          <button
-            type="button"
-            class="pop-bg__swatch"
-            data-theme="valley"
-            title="وادي ذهبي"
-            aria-label="وادي ذهبي"
-            style="
-              background-image: url(&quot;/assets/images/background/golden-valley.png&quot;);
-            "
-          ></button>
-        </div>
-      </div>
-
-      <div class="pop-row pop-row--toggle">
-        <label for="qs-translation">إظهار الترجمة الإنجليزية</label>
-        <label class="pop-switch">
-          <input id="qs-translation" type="checkbox" />
-          <span class="pop-switch__slider"></span>
-        </label>
-      </div>
-
-      <div class="pop-row pop-row--toggle">
-        <label for="qs-wordbyword">معاني الكلمات (Word‑by‑Word)</label>
-        <label class="pop-switch">
-          <input id="qs-wordbyword" type="checkbox" />
-          <span class="pop-switch__slider"></span>
-        </label>
-      </div>
-
-      <div class="pop-row" id="qs-wordlang-row">
-        <label for="qs-wordlang">لغة معاني الكلمات</label>
-        <select id="qs-wordlang" class="pop-select">
-          <option value="ar">العربية</option>
-          <option value="en">English</option>
-          <option value="both">العربية + English</option>
-        </select>
-        <p class="pop-row__note">
-          العربية تشرح الكلمات الغريبة فقط، وتحتها خط منقّط. المصدر: السراج في
-          بيان غريب القرآن —
-          <a href="https://quranenc.com/ar/browse/arabic_seraj" target="_blank" rel="noopener noreferrer">QuranEnc.com</a>
-        </p>
-      </div>
-
-      <div class="pop-row pop-row--toggle">
-        <label for="qs-readalong">قراءة متزامنة مع الصوت</label>
-        <label class="pop-switch">
-          <input id="qs-readalong" type="checkbox" />
-          <span class="pop-switch__slider"></span>
-        </label>
-      </div>
-
-      <button type="button" class="pop-action" id="qs-show-now">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-        </svg>
-        <span>إظهار آية الآن</span>
-      </button>
-
-      <button
-        type="button"
-        class="pop-action pop-action--ghost"
-        id="qs-open-sidepanel"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="3" y="3" width="18" height="18" rx="2" />
-          <line x1="15" y1="3" x2="15" y2="21" />
-        </svg>
-        <span>فتح اللوحة الجانبية</span>
-      </button>
-
-      <p class="pop-status" id="qs-status" aria-live="polite"></p>
-    </section>
-
-    <section class="pop-prayer" aria-label="Prayer times">
-      <h2 class="pop-section__title">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 2v3" />
-          <path d="M12 19v3" />
-          <path d="m4.9 4.9 2.1 2.1" />
-          <path d="m17 17 2.1 2.1" />
-          <path d="M2 12h3" />
-          <path d="M19 12h3" />
-          <circle cx="12" cy="12" r="4" />
-        </svg>
-        <span>مواقيت الصلاة</span>
-      </h2>
-      <div class="pop-prayer__inputs">
-        <select
-          id="qs-country"
-          class="pop-select pop-select--small"
-          aria-label="Country"
-        ></select>
-        <select
-          id="qs-city"
-          class="pop-select pop-select--small"
-          aria-label="City"
-          disabled
-        >
-          <option value="">— المدينة —</option>
-        </select>
-      </div>
-      <div class="pop-prayer__inputs pop-prayer__inputs--full">
-        <select
-          id="qs-method"
-          class="pop-select"
-          aria-label="Calculation method"
-        >
-          <option value="5">طريقة الحساب: مصر</option>
-          <option value="4">أم القرى</option>
-          <option value="3">رابطة العالم الإسلامي</option>
-          <option value="2">ISNA</option>
-          <option value="8">الخليج</option>
-          <option value="9">الكويت</option>
-          <option value="10">قطر</option>
-          <option value="13">ديانت تركيا</option>
-          <option value="1">كراتشي</option>
-        </select>
-      </div>
-      <div class="pop-prayer__next" id="qs-prayer-next" hidden></div>
-      <div class="pop-prayer__list" id="qs-prayer-list" hidden></div>
-      <p class="pop-prayer__hint" id="qs-prayer-hint">
-        اختر دولتك ومدينتك لعرض مواقيت الصلاة
-      </p>
-
-      <div class="pop-row pop-row--toggle">
-        <label for="qs-notify">إشعارات الصلاة</label>
-        <label class="pop-switch">
-          <input id="qs-notify" type="checkbox" checked />
-          <span class="pop-switch__slider"></span>
-        </label>
-      </div>
-
-      <div class="pop-row pop-row--toggle">
-        <label for="qs-azan">تشغيل الأذان</label>
-        <label class="pop-switch">
-          <input id="qs-azan" type="checkbox" checked />
-          <span class="pop-switch__slider"></span>
-        </label>
-      </div>
-
-      <div class="pop-row pop-row--toggle">
-        <label for="qs-reminder">تذكير الصلاة (هل صليت؟)</label>
-        <label class="pop-switch">
-          <input id="qs-reminder" type="checkbox" checked />
-          <span class="pop-switch__slider"></span>
-        </label>
-      </div>
-
-      <div class="pop-row">
-        <label for="qs-azan-reciter">صوت الأذان</label>
-        <select id="qs-azan-reciter" class="pop-select"></select>
-      </div>
-
-      <div class="pop-prayer__actions">
-        <button
-          type="button"
-          class="pop-action pop-action--sm"
-          id="qs-test-azan"
-        >
-          تجربة الأذان
-        </button>
-        <button
-          type="button"
-          class="pop-action pop-action--sm pop-action--ghost"
-          id="qs-stop-azan"
-        >
-          إيقاف
-        </button>
-      </div>
-    </section>
-
-    <footer class="pop-footer">
-      <a
-        href="https://www.linkedin.com/in/anas-elnahef/"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="LinkedIn"
-      >
-        <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22">
-          <path
-            d="M20.45 20.45h-3.55v-5.57c0-1.33-.02-3.05-1.86-3.05-1.86 0-2.15 1.45-2.15 2.95v5.67H9.34V9h3.41v1.56h.05c.47-.9 1.63-1.86 3.36-1.86 3.59 0 4.25 2.36 4.25 5.43v6.32zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.56C0 23.23.79 24 1.77 24h20.45C23.2 24 24 23.23 24 22.28V1.72C24 .77 23.2 0 22.22 0z"
-          />
-        </svg>
+    <footer class="foot">
+      <a class="dev" href="https://www.linkedin.com/in/anas-elnahef/" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.02-3.05-1.86-3.05-1.86 0-2.15 1.45-2.15 2.95v5.67H9.34V9h3.41v1.56h.05c.47-.9 1.63-1.86 3.36-1.86 3.59 0 4.25 2.36 4.25 5.43v6.32zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.56C0 23.23.79 24 1.77 24h20.45C23.2 24 24 23.23 24 22.28V1.72C24 .77 23.2 0 22.22 0z" /></svg>
+        المطوّر على LinkedIn
       </a>
     </footer>
 
+    <p class="pop-status" id="qs-status" role="status"></p>
+
+    <script src="/assets/js/prayer-arch.js"></script>
     <script src="/assets/js/popup.js"></script>
   </body>
 </html>

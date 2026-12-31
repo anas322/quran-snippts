@@ -1,643 +1,345 @@
-@import url("https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Aref+Ruqaa&family=Katibeh&display=swap");
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  margin: 0;
-  padding: 0;
-}
+/* =========================================================
+   Quran Snippets — the panel behind the toolbar icon
+   A mihrab over the chosen photo shows the next prayer; its outline
+   fills as that prayer comes closer. Settings sit in four short tabs.
+   Fonts, colours, the arch and buttons come from theme.css.
+   ========================================================= */
 
 body {
-  width: 420px;
-  min-height: 420px;
-  background: linear-gradient(160deg, #0f1018 0%, #1a1530 50%, #2a1a3e 100%);
-  color: #f5f1ea;
-  font-family:
-    "Amiri",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    system-ui,
-    sans-serif;
-  padding: 20px 20px 16px;
   position: relative;
-  overflow-x: hidden;
-}
-
-/* ── Photo-theme backgrounds ─────────────────────────────── */
-/* Each data-bg-theme value on <body> swaps the background photo.
-   A dark gradient overlay ensures all text stays legible. */
-body[data-bg-theme="reading"] {
-  background:
-    linear-gradient(180deg, rgba(10, 5, 0, 0.72) 0%, rgba(6, 3, 0, 0.82) 100%),
-    url("/assets/images/background/aaron-burden-6jYoil2GhVk-unsplash.jpg")
-      center/cover no-repeat;
-}
-body[data-bg-theme="minarets"] {
-  background:
-    linear-gradient(180deg, rgba(8, 4, 0, 0.68) 0%, rgba(5, 2, 0, 0.78) 100%),
-    url("/assets/images/background/ali-arif-soydas-uwzPks8CE3k-unsplash.jpg")
-      center/cover no-repeat;
-}
-body[data-bg-theme="storm"] {
-  background:
-    linear-gradient(180deg, rgba(4, 2, 10, 0.62) 0%, rgba(2, 1, 6, 0.72) 100%),
-    url("/assets/images/background/breno-machado-in9-n0JwgZ0-unsplash.jpg")
-      center/cover no-repeat;
-}
-body[data-bg-theme="mosque"] {
-  background:
-    linear-gradient(180deg, rgba(6, 3, 0, 0.72) 0%, rgba(4, 2, 0, 0.82) 100%),
-    url("/assets/images/background/david-monje-8vyCtLPlEBo-unsplash.jpg")
-      center/cover no-repeat;
-}
-body[data-bg-theme="space"] {
-  background:
-    linear-gradient(180deg, rgba(0, 2, 8, 0.55) 0%, rgba(0, 1, 5, 0.65) 100%),
-    url("/assets/images/background/nasa-Q1p7bh3SHj8-unsplash.jpg") center/cover
-      no-repeat;
-}
-body[data-bg-theme="crescent"] {
-  background:
-    linear-gradient(180deg, rgba(0, 3, 10, 0.62) 0%, rgba(0, 2, 6, 0.72) 100%),
-    url("/assets/images/background/mosque-crescent.png") center/cover no-repeat;
-}
-body[data-bg-theme="valley"] {
-  background:
-    linear-gradient(180deg, rgba(10, 6, 0, 0.65) 0%, rgba(7, 4, 0, 0.75) 100%),
-    url("/assets/images/background/golden-valley.png") center/cover no-repeat;
-}
-
-/* Hide the decorative glow when a photo background is active (it
-   would look odd layered on a real photo). */
-body[data-bg-theme]:not([data-bg-theme="glass"])::before {
-  display: none;
-}
-
-body::before {
-  /* subtle decorative glow */
-  content: "";
-  position: absolute;
-  inset: -40% 30% auto auto;
-  width: 220px;
-  height: 220px;
-  background: radial-gradient(
-    circle,
-    rgba(212, 175, 55, 0.25),
-    transparent 70%
-  );
-  filter: blur(20px);
-  pointer-events: none;
-}
-
-.pop-header {
-  text-align: center;
-  margin-bottom: 14px;
-  position: relative;
-}
-
-.pop-header h1 {
-  font-family: "Katibeh", "Aref Ruqaa", serif;
-  margin: 0;
-  font-size: 40px;
-  font-weight: 400;
-  color: #d4af37;
-  letter-spacing: 0.02em;
-  text-shadow: 0 2px 14px rgba(212, 175, 55, 0.3);
-  line-height: 1.1;
-}
-
-.pop-dedication {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: rgba(245, 241, 234, 0.72);
-}
-
-.pop-dua {
-  font-family: "Aref Ruqaa", "Amiri", serif;
-  font-size: 13px;
-  line-height: 1.85;
-  text-align: center;
-  color: rgba(245, 241, 234, 0.9);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  padding: 12px 14px;
-  margin: 0 0 16px;
-}
-
-/* Shared section title (settings + prayer) */
-.pop-section__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  font-size: 14px;
-  font-weight: 700;
-  color: #f5f1ea;
-  margin: 0 0 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  letter-spacing: 0.02em;
-}
-
-.pop-section__title svg {
-  width: 16px;
-  height: 16px;
-  color: #d4af37;
-}
-
-.pop-settings {
+  isolation: isolate;
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 14px 16px 16px;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  width: 380px;
+  height: 596px;
+  padding: 12px 16px 0;
+  overflow: hidden;
+  color: var(--ink);
+  font: 400 13px/1.5 "QS UI", "Segoe UI", Tahoma, sans-serif;
 }
-
-.pop-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.pop-row label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #f5f1ea;
-  flex: 0 0 auto;
-}
-
-.pop-select {
-  appearance: none;
-  -webkit-appearance: none;
-  font-family: inherit;
-  font-size: 13px;
-  color: #f5f1ea;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
-  padding: 8px 30px 8px 12px;
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 230px;
-  cursor: pointer;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f1ea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
-  background-repeat: no-repeat;
-  background-position: left 10px center;
-  background-size: 12px;
-  outline: none;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease;
-}
-
-.pop-select:hover {
-  border-color: rgba(255, 255, 255, 0.22);
-}
-.pop-select:focus {
-  border-color: #d4af37;
-}
-
-.pop-select option {
-  background: #1a1c24;
-  color: #f5f1ea;
-}
-
-.pop-row--toggle {
-  padding-top: 8px;
-  margin-top: 2px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.08);
-}
-
-/* Switch */
-.pop-switch {
-  position: relative;
-  display: inline-block;
-  width: 40px;
-  height: 22px;
-  flex-shrink: 0;
-}
-
-.pop-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.pop-switch__slider {
-  position: absolute;
-  cursor: pointer;
-  inset: 0;
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 999px;
-  transition: background 0.2s ease;
-}
-
-.pop-switch__slider::before {
+body::before {
   content: "";
   position: absolute;
-  height: 16px;
-  width: 16px;
-  left: 3px;
-  top: 3px;
-  background: #fff;
-  border-radius: 50%;
-  transition: transform 0.2s ease;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 330px;
+  background:
+    linear-gradient(rgb(var(--pane) / 0.62), rgb(var(--pane) / 0.3) 45%, rgb(var(--pane)) 97%),
+    var(--photo) center / cover;
 }
-
-.pop-switch input:checked + .pop-switch__slider {
-  background: linear-gradient(135deg, #d4af37, #b8862a);
-}
-
-.pop-switch input:checked + .pop-switch__slider::before {
-  transform: translateX(18px);
-}
-
-.pop-status {
-  margin: 4px 0 0;
+.note {
   font-size: 11px;
-  color: rgba(245, 241, 234, 0.55);
-  text-align: center;
-  min-height: 14px;
+  line-height: 1.7;
+  color: var(--soft);
+}
+.note a {
+  color: var(--accent);
 }
 
-.pop-status.pop-status--ok {
-  color: #9be39b;
-}
-.pop-status.pop-status--err {
-  color: #ff8c8c;
-}
-
-/* Show-verse-now button */
-.pop-action {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  background: linear-gradient(135deg, #d4af37 0%, #b8862a 100%);
-  color: #1a1208;
-  border: none;
-  border-radius: 10px;
-  padding: 11px 14px;
-  margin-top: 10px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  letter-spacing: 0.02em;
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.18s ease,
-    opacity 0.18s ease;
-}
-
-.pop-action:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(212, 175, 55, 0.35);
-}
-
-.pop-action:active {
-  transform: translateY(0);
-}
-
-.pop-action:disabled {
-  opacity: 0.55;
-  cursor: progress;
-  transform: none;
-  box-shadow: none;
-}
-
-.pop-action svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
-
-.pop-prayer__actions {
-  display: flex;
+/* ─── Buttons ─────────────────────────────────────────────── */
+.actions {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 10px;
 }
-.pop-prayer__actions .pop-action {
-  margin-top: 0;
-}
-.pop-action--sm {
+/* ─── Tabs ────────────────────────────────────────────────── */
+.sheet {
   flex: 1;
-  padding: 9px 12px;
-  font-size: 12px;
-}
-.pop-action--ghost {
-  background: transparent;
-  color: rgba(245, 241, 234, 0.9);
-  border: 1px solid rgba(212, 175, 55, 0.5);
-}
-.pop-action--ghost:hover {
-  box-shadow: none;
-  background: rgba(212, 175, 55, 0.08);
-}
-
-.pop-footer {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  min-height: 0;
   margin-top: 12px;
 }
-
-.pop-footer a {
-  color: rgba(245, 241, 234, 0.6);
-  transition:
-    color 0.2s ease,
-    transform 0.2s ease;
-  display: inline-flex;
-}
-
-.pop-footer a:hover {
-  color: #0a66c2;
-  transform: translateY(-1px);
-}
-
-/* ---- Prayer times block ------------------------------------------------ */
-.pop-prayer {
-  margin-top: 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 14px 16px 16px;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-}
-
-.pop-prayer__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #f5f1ea;
-  margin: 0 0 10px;
-}
-
-.pop-prayer__title svg {
-  width: 16px;
-  height: 16px;
-  color: #d4af37;
-}
-
-.pop-prayer__inputs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.pop-prayer__inputs--full .pop-select {
-  max-width: none;
-  width: 100%;
-  flex: 1;
-}
-
-.pop-input {
-  flex: 1;
-  font-family: inherit;
-  font-size: 12px;
-  color: #f5f1ea;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  padding: 7px 10px;
-  outline: none;
-  transition: border-color 0.15s ease;
-  text-align: right;
-}
-
-.pop-input::placeholder {
-  color: rgba(245, 241, 234, 0.4);
-}
-.pop-input:focus {
-  border-color: #d4af37;
-}
-
-.pop-select--small {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: none;
-  font-size: 12px;
-  padding-top: 7px;
-  padding-bottom: 7px;
-}
-
-.pop-prayer__next {
-  background: linear-gradient(
-    135deg,
-    rgba(212, 175, 55, 0.18) 0%,
-    rgba(212, 175, 55, 0.06) 100%
-  );
-  border: 1px solid rgba(212, 175, 55, 0.35);
-  border-radius: 10px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
+.tabs {
+  --tab: 0;
+  position: relative;
+  flex: none;
   display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-rows: auto auto;
-  align-items: center;
-  gap: 2px 8px;
+  grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid var(--hair);
+}
+.tabs button {
+  padding: 7px 0 9px;
+  border-radius: 8px 8px 0 0;
+  color: var(--soft);
+  transition: color 0.2s;
+}
+.tabs button:hover {
+  color: var(--ink);
+}
+.tabs button[aria-selected="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tabs::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  right: 0;
+  width: 25%;
+  height: 2px;
+  background: linear-gradient(var(--accent), var(--accent)) center / 44px 100%
+    no-repeat;
+  translate: calc(var(--tab) * -100%) 0;
+  transition: translate 0.4s var(--glide);
+}
+.panels {
+  flex: 1;
+  min-height: 0;
+  margin-inline: -16px;
+  padding: 6px 16px 18px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+  mask: linear-gradient(transparent, #000 8px calc(100% - 22px), transparent);
+}
+.panels section {
+  animation: rise 0.35s var(--glide);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
 }
 
-.pop-prayer__next-label {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(245, 241, 234, 0.6);
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.pop-prayer__next-name {
-  font-family: "Amiri", serif;
-  font-size: 18px;
-  font-weight: 700;
-  color: #d4af37;
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.pop-prayer__next-time {
-  font-size: 22px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: #f5f1ea;
-  grid-column: 2;
-  grid-row: 1 / span 2;
-}
-
-.pop-prayer__next-countdown {
-  font-size: 11px;
-  color: rgba(245, 241, 234, 0.7);
-  grid-column: 1 / -1;
-  grid-row: 3;
-  margin-top: 4px;
-}
-
-.pop-prayer__list {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px 14px;
-}
-
-.pop-prayer__row {
+/* ─── Settings ────────────────────────────────────────────── */
+.row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
-  padding: 5px 10px;
-  border-radius: 7px;
-  font-size: 12px;
-  background: rgba(255, 255, 255, 0.03);
+  column-gap: 12px;
+  min-height: 42px;
 }
-
-.pop-prayer__row--next {
-  background: rgba(212, 175, 55, 0.1);
+.row + .row {
+  border-top: 1px solid var(--hair);
 }
-
-.pop-prayer__name {
-  font-family: "Amiri", serif;
-  font-size: 13px;
-  color: #f5f1ea;
-}
-
-.pop-prayer__time {
-  font-variant-numeric: tabular-nums;
-  color: rgba(245, 241, 234, 0.72);
-}
-
-.pop-prayer__hint {
-  margin: 0;
-  font-size: 11px;
-  color: rgba(245, 241, 234, 0.5);
-  text-align: center;
-}
-
-/* ===== Quick-action bar (top of popup) ===== */
-.pop-quick {
-  display: flex;
-  gap: 8px;
-  padding: 0 4px;
-  margin: 8px 0 6px;
-}
-.pop-quick__btn {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border: 1px solid rgba(212, 175, 55, 0.55);
-  border-radius: 10px;
-  background: linear-gradient(
-    135deg,
-    rgba(212, 175, 55, 0.18),
-    rgba(212, 175, 55, 0.05)
-  );
-  color: #f5e7b0;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
+.row label {
+  flex: 1 0 auto;
   cursor: pointer;
-  transition:
-    background 0.2s ease,
-    transform 0.15s ease,
-    box-shadow 0.2s ease;
 }
-.pop-quick__btn:hover {
-  background: linear-gradient(
-    135deg,
-    rgba(212, 175, 55, 0.32),
-    rgba(212, 175, 55, 0.12)
-  );
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(212, 175, 55, 0.25);
+.row .note {
+  flex-basis: 100%;
+  padding-bottom: 8px;
 }
-.pop-quick__btn:active {
-  transform: translateY(0);
+.pop-select {
+  flex: 0 1 auto;
+  max-width: 220px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 99px;
+  background: var(--fill);
+  font-size: 12.5px;
+  transition: background-color 0.2s;
 }
-.pop-quick__btn svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
+.pop-select:hover {
+  background: rgb(255 250 242 / 0.18);
+}
+.pop-select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pop-select option {
+  background: rgb(var(--pane));
+}
+/* Browsers that can style the open list; others show their own */
+@supports (appearance: base-select) {
+  .pop-select,
+  .pop-select::picker(select) {
+    appearance: base-select;
+  }
+  .pop-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 0;
+    white-space: nowrap;
+  }
+  .pop-select::picker-icon {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-top: -4px;
+    border: solid var(--accent);
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+  .pop-select::picker(select) {
+    max-height: 236px;
+    margin-block: 4px;
+    padding: 5px;
+    border: 1px solid var(--hair);
+    border-radius: 14px;
+    background: color-mix(in srgb, rgb(var(--pane)) 90%, #fff);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+    scrollbar-width: thin;
+  }
+  .pop-select option {
+    min-height: 0;
+    padding: 6px 10px;
+    border-radius: 9px;
+    background: none;
+  }
+  .pop-select option:is(:hover, :focus-visible) {
+    background: var(--fill);
+    outline: 0;
+  }
+  .pop-select option:checked {
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .pop-select option::checkmark {
+    display: none;
+  }
 }
 
-/* ── Background theme picker (popup) ── */
-.pop-bg {
-  padding: 8px 0 4px;
+.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 24px;
+  border-radius: 99px;
+  background: rgb(255 250 242 / 0.2);
+  cursor: pointer;
+  transition: background-color 0.25s;
 }
-.pop-bg__label {
-  display: block;
-  font-size: 12px;
-  color: rgba(245, 241, 234, 0.7);
-  margin-bottom: 8px;
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  clip-path: var(--star);
+  background: var(--ink);
+  transition:
+    transform 0.4s var(--glide),
+    background-color 0.25s;
 }
+.switch:checked {
+  background: var(--accent);
+}
+.switch:checked::before {
+  background: var(--on-accent);
+  transform: translateX(-18px) rotate(-90deg);
+}
+
+/* ─── Photos: eight small windows ─────────────────────────── */
 .pop-bg__grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px 8px;
+  padding: 6px 0 10px;
 }
 .pop-bg__swatch {
-  all: unset;
-  cursor: pointer;
-  height: 54px;
-  border-radius: 8px;
-  background-color: rgba(255, 255, 255, 0.06);
-  background-size: cover;
-  background-position: center;
-  border: 2px solid rgba(255, 255, 255, 0.08);
-  position: relative;
-  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  border-radius: 10px;
+  font-size: 10.5px;
+  color: var(--soft);
+}
+.window {
+  display: block;
+  width: 72px;
+  height: 80px;
+  padding: 2.5px;
+  clip-path: url(#window);
+  background: var(--hair);
+  transition:
+    background-color 0.2s,
+    scale 0.3s var(--glide);
+}
+.window > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: url(#window);
+}
+.window i {
+  background: linear-gradient(200deg, #0d5f63, #0b2f45 55%, #0a1c30);
+}
+.pop-bg__swatch:hover .window {
+  scale: 1.05;
+}
+.pop-bg__swatch--active {
+  color: var(--accent);
+  font-weight: 600;
+}
+.pop-bg__swatch--active .window {
+  background: var(--accent);
+}
+
+/* ─── Dua ─────────────────────────────────────────────────── */
+.dua {
+  padding: 4px 6px 10px;
+  font: 400 17px/2.15 "QS Quran", "Traditional Arabic", serif;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+/* ─── Developer link: always at the bottom ────────────────── */
+.foot {
+  flex: none;
+  margin-inline: -16px;
+  border-top: 1px solid var(--hair);
+}
+.dev {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition:
-    border-color 0.15s ease,
-    transform 0.12s ease;
+  gap: 8px;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 7px 12px 8px;
+  font-size: 11.5px;
+  color: var(--soft);
+  text-decoration: none;
 }
-.pop-bg__swatch:hover {
-  border-color: rgba(212, 175, 55, 0.6);
-  transform: translateY(-1px);
+.dev:hover {
+  color: var(--accent);
 }
-.pop-bg__swatch--active {
-  border-color: #d4af37 !important;
-  box-shadow: 0 0 0 1px #d4af37;
-}
-.pop-bg__swatch--glass {
-  background: linear-gradient(135deg, #2d3b9e 0%, #0b5e52 60%, #7a4200 100%);
-}
-.pop-bg__swatch-label {
-  font-size: 18px;
-  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.7));
+.dev svg {
+  width: 14px;
+  fill: currentColor;
 }
 
-/* Word-meaning language: hidden while word meanings are off */
-.pop-row[hidden] {
-  display: none;
+/* ─── "Saved" ─────────────────────────────────────────────── */
+.pop-status {
+  position: absolute;
+  bottom: 44px;
+  left: 50%;
+  padding: 6px 16px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #1c1712;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  translate: -50% 0;
+  pointer-events: none;
+  animation: rise-center 0.25s var(--glide);
 }
-#qs-wordlang-row {
-  flex-wrap: wrap;
+.pop-status:empty {
+  /* stays in the page so screen readers announce the text */
+  padding: 0;
+  box-shadow: none;
+  animation: none;
 }
-.pop-row__note {
-  flex-basis: 100%;
-  margin: 6px 0 0;
-  font-size: 11px;
-  line-height: 1.6;
-  opacity: 0.8;
+.pop-status--err {
+  background: #ffd9d2;
+  color: #6b1206;
 }
-.pop-row__note a {
-  color: inherit;
+@keyframes rise-center {
+  from {
+    opacity: 0;
+    translate: -50% 10px;
+  }
 }

@@ -41,15 +41,17 @@ const OFFSCREEN_PATH = "offscreen.html";
 
 // Available adhan recitations. Each entry has a normal URL and an
 // optional Fajr-specific URL (with "الصلاة خير من النوم").
-// stopAfter: seconds — audio stops after this many seconds so only
-// "الله اكبر الله اكبر" (the opening takbeer phrase) is heard.
+// stopAfter: the second at which the audio has faded out, so only the
+// opening takbeer is heard: "الله أكبر، الله أكبر" twice. Measured for each
+// recording: after the second one and its echo, just before "أشهد" begins.
+// A new recording needs its own value.
 // Files live in assets/azan/ and are resolved via chrome.runtime.getURL().
 const AZAN_RECITERS = {
-  azan1: { name: "أذان 1", url: "assets/azan/038-1.mp3", stopAfter: 15 },
-  azan2: { name: "أذان 2", url: "assets/azan/253116.mp3", stopAfter: 15 },
-  azan3: { name: "أذان 3", url: "assets/azan/457131.mp3", stopAfter: 15 },
-  azan4: { name: "أذان 4", url: "assets/azan/457296.mp3", stopAfter: 15 },
-  azan5: { name: "أذان 5", url: "assets/azan/458122.mp3", stopAfter: 15 },
+  azan1: { name: "أذان 1", url: "assets/azan/038-1.mp3", stopAfter: 20 },
+  azan2: { name: "أذان 2", url: "assets/azan/253116.mp3", stopAfter: 22.6 },
+  azan3: { name: "أذان 3", url: "assets/azan/457131.mp3", stopAfter: 34.2 },
+  azan4: { name: "أذان 4", url: "assets/azan/457296.mp3", stopAfter: 21 },
+  azan5: { name: "أذان 5", url: "assets/azan/458122.mp3", stopAfter: 29.7 },
 };
 
 // Google search queries used when the popup opens a fresh tab so the
@@ -158,6 +160,8 @@ function scheduleDailyReschedule() {
 }
 
 // ---- Firing a prayer ----------------------------------------------------
+let azanCleanupTimer = null;
+
 async function firePrayer(prayerKey) {
   const prefs = await getPrefs();
   const arName = PRAYER_NAMES_AR[prayerKey] || prayerKey;
@@ -200,8 +204,11 @@ async function firePrayer(prayerKey) {
         duration,
       },
     });
-    // Authoritative cleanup — clears storage and hides banner in all tabs.
-    setTimeout(() => stopAzan(), duration * 1000);
+    // The player ends the azan at the right moment and reports back
+    // ("qs-azan-auto-ended"). This only cleans up if that never comes, so it
+    // must run late: this clock starts before the audio has loaded.
+    clearTimeout(azanCleanupTimer);
+    azanCleanupTimer = setTimeout(stopAzan, (duration + 10) * 1000);
     // Show in-page silence banner on ALL open https tabs.
     notifyAllTabs({
       type: "qs-azan-started",
@@ -306,7 +313,9 @@ async function ensureOffscreen() {
   try {
     await chrome.offscreen.createDocument({
       url: OFFSCREEN_PATH,
-      reasons: ["AUDIO_PLAYBACK"],
+      // The audio is played from a blob. AUDIO_PLAYBACK alone lets Chrome
+      // close the page after 30 s, which could cut a longer azan.
+      reasons: ["AUDIO_PLAYBACK", "BLOBS"],
       justification: "Play the adhan (call to prayer) at prayer times.",
     });
   } catch (err) {
@@ -351,6 +360,7 @@ async function playAzan(prayerKey, prefs) {
 }
 
 async function stopAzan() {
+  clearTimeout(azanCleanupTimer);
   // Clear persisted azan state so newly opened tabs don't show a stale banner.
   chrome.storage.local.remove([AZAN_ACTIVE_KEY]);
   // Always tell any active tab to hide its silence banner.

@@ -7,10 +7,23 @@
 (function () {
   "use strict";
 
+  const FADE_SECONDS = 0.5;
+  const IDLE_MS = 30000;
+
+  // This page closes itself once nothing has played for a while; the
+  // background worker opens a new one for the next azan.
+  let idleTimer = null;
+  function closeWhenIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => window.close(), IDLE_MS);
+  }
+  closeWhenIdle();
+
   let current = null;
   let currentBlobUrl = null;
 
   function stop() {
+    closeWhenIdle();
     if (currentBlobUrl) {
       try {
         URL.revokeObjectURL(currentBlobUrl);
@@ -55,6 +68,7 @@
   async function play(url, stopAfter) {
     if (!url) return;
     stop();
+    clearTimeout(idleTimer);
     console.info("[QS offscreen] playing", url);
     let src;
     try {
@@ -79,42 +93,36 @@
       console.warn("[QS offscreen] audio error", a.error, "url:", url),
     );
 
-    // Stop after `stopAfter` seconds so only "الله اكبر الله اكبر" plays.
-    if (stopAfter && stopAfter > 0) {
-      a.addEventListener("timeupdate", () => {
-        if (a.currentTime >= stopAfter) {
-          a.pause();
-          if (current === a) {
-            if (currentBlobUrl) {
-              try {
-                URL.revokeObjectURL(currentBlobUrl);
-              } catch {}
-              currentBlobUrl = null;
-            }
-            current = null;
-          }
-          try {
-            chrome.runtime.sendMessage({ type: "qs-azan-auto-ended" });
-          } catch {}
-        }
-      });
-    }
-    a.addEventListener("ended", () => {
-      if (current === a) {
-        if (currentBlobUrl) {
-          URL.revokeObjectURL(currentBlobUrl);
-          currentBlobUrl = null;
-        }
-        current = null;
+    // End of the opening phrase: fade out, reaching silence at `stopAfter`.
+    // Follows the audio's own clock, checked often ("timeupdate" alone can be
+    // a quarter of a second late).
+    if (stopAfter > 0) {
+      const timer = setInterval(() => {
+        if (current !== a) return clearInterval(timer);
+        const left = stopAfter - a.currentTime;
+        a.volume = Math.max(0, Math.min(1, left / FADE_SECONDS));
+        if (left > 0) return;
+        clearInterval(timer);
+        stop();
         try {
           chrome.runtime.sendMessage({ type: "qs-azan-auto-ended" });
         } catch {}
-      }
+      }, 30);
+    }
+    a.addEventListener("ended", () => {
+      if (current !== a) return;
+      stop();
+      try {
+        chrome.runtime.sendMessage({ type: "qs-azan-auto-ended" });
+      } catch {}
     });
     current = a;
     const p = a.play();
     if (p && typeof p.catch === "function") {
-      p.catch((err) => console.warn("[QS offscreen] play() rejected", err));
+      p.catch((err) => {
+        console.warn("[QS offscreen] play() rejected", err);
+        if (current === a) closeWhenIdle();
+      });
     }
   }
 

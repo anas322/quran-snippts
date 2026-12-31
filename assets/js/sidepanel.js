@@ -1,7 +1,6 @@
 /* =========================================================
  * Quran Snippets — side panel logic
- * Renders: next-prayer countdown, digital tasbih counter,
- * and a "continue reading" card showing the last-seen ayah.
+ * The next-prayer arch, the misbaha and the last verse seen.
  * ========================================================= */
 
 (function () {
@@ -10,6 +9,7 @@
   const STORAGE_KEY = "qs_prefs";
   const TASBIH_KEY = "qs_tasbih";
   const LAST_VERSE_KEY = "qs_last_verse";
+  const BG_THEME_KEY = "qs_bg_theme";
 
   const PRAYER_KEYS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
   const PRAYER_NAMES_AR = {
@@ -38,6 +38,13 @@
       ),
     );
   }
+
+  // ---- Photo and its colours ---------------------------------------------
+  const applyTheme = (key) =>
+    document.documentElement.setAttribute("data-bg-theme", key || "minarets");
+  chrome.storage.local.get([BG_THEME_KEY], (data) =>
+    applyTheme(data[BG_THEME_KEY]),
+  );
 
   // ---- Hijri header ------------------------------------------------------
   function renderHijri() {
@@ -70,16 +77,20 @@
     h = h % 12 || 12;
     return (h + ":" + mm + " " + period).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
   }
-  function fmtCountdown(mins) {
-    if (mins <= 0) return "الآن";
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    if (h > 0) return `بعد ${toAr(h)} س ${m ? "و" + toAr(m) + " د" : ""}`;
-    return `بعد ${toAr(m)} د`;
+  function showHint(text) {
+    prayerTimings = null;
+    document.getElementById("sp-prayer-next").hidden = true;
+    document.getElementById("sp-prayer-list").innerHTML = "";
+    const hint = document.getElementById("sp-prayer-hint");
+    hint.hidden = false;
+    hint.textContent = text;
+    QS_prayerArch.clear();
   }
 
   async function loadPrayerTimes() {
     const prefs = await getPrefs();
+    // A country without a city: the person is still choosing
+    if (prefs.city === "") return showHint("اختر مدينتك من الإعدادات");
     const city = prefs.city || "Cairo";
     const country = prefs.country || "EG";
     try {
@@ -94,7 +105,7 @@
       prayerTimings = (json && json.data && json.data.timings) || null;
     } catch (err) {
       console.warn("[QS sp] prayer fetch failed", err);
-      prayerTimings = null;
+      return showHint("تعذّر تحميل المواقيت. تحقق من الاتصال بالإنترنت.");
     }
     renderPrayerCountdown();
   }
@@ -127,15 +138,18 @@
     if (nextKey) {
       nameEl.textContent = PRAYER_NAMES_AR[nextKey];
       timeEl.textContent = fmtHHMM(prayerTimings[nextKey]);
-      countEl.textContent = fmtCountdown(nextMin - nowMin);
+      countEl.textContent = "· " + QS_prayerArch.countdown(nextMin - nowMin);
+      document.getElementById("sp-prayer-next").hidden = false;
+      document.getElementById("sp-prayer-hint").hidden = true;
+      QS_prayerArch.draw(prayerTimings);
     }
     listEl.innerHTML = PRAYER_KEYS.map((k) => {
       const cls =
-        "sp-prayer__list-item" +
-        (k === nextKey ? " sp-prayer__list-item--next" : "");
+        "pop-prayer__row" +
+        (k === nextKey ? " pop-prayer__row--next" : "");
       return `<div class="${cls}">
-        <div class="sp-prayer__list-name">${PRAYER_NAMES_AR[k]}</div>
-        <div class="sp-prayer__list-time">${fmtHHMM(prayerTimings[k])}</div>
+        <div class="pop-prayer__name">${PRAYER_NAMES_AR[k]}</div>
+        <div class="pop-prayer__time">${fmtHHMM(prayerTimings[k])}</div>
       </div>`;
     }).join("");
   }
@@ -144,7 +158,23 @@
   setInterval(renderPrayerCountdown, 30 * 1000);
 
   // ---- Tasbih ------------------------------------------------------------
-  const RING_LEN = 289.03; // 2πr with r=46
+  const beadsEl = document.getElementById("sp-tasbih-beads");
+  const tapBtn = document.getElementById("sp-tasbih-tap");
+  let turns = 0;
+
+  // One bead per count, from the head bead round to the left
+  function strungBeads(n) {
+    if (beadsEl.childElementCount !== n) {
+      const size = Math.min(8.5, (Math.PI * 112 * 0.8) / (n + 1));
+      beadsEl.innerHTML = Array.from({ length: n }, (_, i) => {
+        const a = ((i + 1) / (n + 1)) * 2 * Math.PI;
+        const x = 130 - 112 * Math.sin(a);
+        const y = 130 - 112 * Math.cos(a);
+        return `<circle class="bead" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${size.toFixed(2)}"/>`;
+      }).join("");
+    }
+    return [...beadsEl.children];
+  }
 
   const tasbih = {
     phraseIdx: 0,
@@ -176,20 +206,34 @@
   function renderTasbih() {
     const phrase = TASBIH_PHRASES[tasbih.phraseIdx];
     document.getElementById("sp-tasbih-phrase").textContent = phrase.text;
-    document.getElementById("sp-tasbih-sub").textContent =
-      `${toAr(tasbih.count)} / ${toAr(phrase.target)}`;
     document.getElementById("sp-tasbih-count").textContent = toAr(tasbih.count);
-    const frac = Math.min(1, tasbih.count / phrase.target);
-    document.getElementById("sp-tasbih-ring").style.strokeDashoffset =
-      RING_LEN * (1 - frac);
+    document.getElementById("sp-tasbih-target").textContent =
+      `من ${toAr(phrase.target)}`;
+    tapBtn.setAttribute(
+      "aria-label",
+      `${phrase.text}، ${toAr(tasbih.count)} من ${toAr(phrase.target)}`,
+    );
+    strungBeads(phrase.target).forEach((bead, i) => {
+      bead.classList.toggle("is-on", i < tasbih.count);
+      bead.classList.toggle("is-last", i === tasbih.count - 1);
+    });
+    document
+      .getElementById("sp-tasbih-star")
+      .style.setProperty("--turn", `${turns * 45}deg`);
     document.getElementById("sp-tasbih-today").textContent =
-      `مجموع اليوم: ${toAr(tasbih.todayTotal)}`;
+      `مجموع اليوم ${toAr(tasbih.todayTotal)}`;
   }
 
   function tapTasbih() {
     const phrase = TASBIH_PHRASES[tasbih.phraseIdx];
     tasbih.count++;
+    // The panel can stay open past midnight
+    if (tasbih.todayDate !== todayKey()) {
+      tasbih.todayDate = todayKey();
+      tasbih.todayTotal = 0;
+    }
     tasbih.todayTotal++;
+    turns++;
     // Gentle haptic on supported devices.
     try {
       if (navigator.vibrate) navigator.vibrate(10);
@@ -224,22 +268,28 @@
     chrome.storage.local.get([LAST_VERSE_KEY], (data) => {
       const entry = data[LAST_VERSE_KEY];
       if (!entry || !entry.text || !entry.surah) {
-        el.innerHTML =
-          '<div class="sp-continue__empty">ستظهر هنا آخر آية شاهدتها</div>';
+        el.innerHTML = "<p>ستظهر هنا بعد أن ترى أول آية.</p>";
         return;
       }
-      const when = entry.at
-        ? new Intl.RelativeTimeFormat("ar", { numeric: "auto" }).format(
-            Math.round((entry.at - Date.now()) / (60 * 1000)),
-            "minute",
-          )
-        : "";
+      const long = entry.text.length > 200 ? " is-long" : "";
       el.innerHTML = `
-        <div class="sp-continue__ref">سورة ${entry.surah} — الآية ${toAr(entry.ayah || 0)}</div>
-        <div class="sp-continue__text">${escapeHtml(entry.text)}</div>
-        <div class="sp-continue__meta">${when}</div>
-      `;
+        <p class="last__text${long}">${escapeHtml(entry.text)}</p>
+        <p class="last__ref">سورة ${escapeHtml(entry.surah)}، الآية ${toAr(entry.ayah || 0)}${entry.at ? " · " + ago(entry.at) : ""}</p>`;
     });
+  }
+
+  function ago(time) {
+    const mins = Math.round((Date.now() - time) / 60000);
+    const [n, unit] =
+      mins < 60
+        ? [mins, "minute"]
+        : mins < 24 * 60
+          ? [Math.round(mins / 60), "hour"]
+          : [Math.round(mins / 60 / 24), "day"];
+    if (n < 1) return "الآن";
+    return toAr(
+      new Intl.RelativeTimeFormat("ar", { numeric: "auto" }).format(-n, unit),
+    );
   }
 
   function escapeHtml(s) {
@@ -257,22 +307,19 @@
   }
 
   // ---- Boot --------------------------------------------------------------
-  document.getElementById("sp-tasbih-tap").addEventListener("click", tapTasbih);
+  tapBtn.addEventListener("click", tapTasbih);
   document
     .getElementById("sp-tasbih-reset")
     .addEventListener("click", resetTasbih);
   document
     .getElementById("sp-tasbih-next")
     .addEventListener("click", nextTasbihPhrase);
-  // Space bar → tap tasbih for keyboard users.
+  // Space or Enter anywhere counts, unless a button has the focus.
   document.addEventListener("keydown", (e) => {
-    if (
-      (e.key === " " || e.key === "Enter") &&
-      document.activeElement !== document.getElementById("sp-tasbih-tap")
-    ) {
-      e.preventDefault();
-      tapTasbih();
-    }
+    if (e.key !== " " && e.key !== "Enter") return;
+    if (e.target.closest("button")) return;
+    e.preventDefault();
+    tapTasbih();
   });
 
   renderHijri();
@@ -284,5 +331,6 @@
   chrome.storage.onChanged.addListener((changes) => {
     if (changes[LAST_VERSE_KEY]) renderContinueReading();
     if (changes[STORAGE_KEY]) loadPrayerTimes();
+    if (changes[BG_THEME_KEY]) applyTheme(changes[BG_THEME_KEY].newValue);
   });
 })();

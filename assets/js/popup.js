@@ -691,14 +691,6 @@
     return (h + ":" + mm + " " + period).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
   }
 
-  function fmtCountdown(mins) {
-    if (mins <= 0) return "الآن";
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    if (h > 0) return `بعد ${h} ساعة${m ? ` و${m} دقيقة` : ""}`;
-    return `بعد ${m} دقيقة`;
-  }
-
   const PRAYER_NAMES_AR = {
     Fajr: "الفجر",
     Sunrise: "الشروق",
@@ -746,11 +738,11 @@
     if (nextKey) {
       const diff = nextMin - nowMin;
       prayerNext.innerHTML = `
-        <div class="pop-prayer__next-label">القادمة</div>
+        <div class="pop-prayer__next-label">الصلاة القادمة</div>
         <div class="pop-prayer__next-name">${PRAYER_NAMES_AR[nextKey] || nextKey}</div>
-        <div class="pop-prayer__next-time">${fmtHHMM(t[nextKey])}</div>
-        <div class="pop-prayer__next-countdown">${fmtCountdown(diff)}</div>`;
+        <div class="pop-prayer__next-time">${fmtHHMM(t[nextKey])} <span>· ${QS_prayerArch.countdown(diff)}</span></div>`;
       prayerNext.hidden = false;
+      QS_prayerArch.draw(t);
     } else {
       prayerNext.hidden = true;
     }
@@ -777,6 +769,8 @@
   }
 
   async function refreshPrayer(city, country, method) {
+    lastPrayerData = null;
+    QS_prayerArch.clear();
     if (!city || !country) {
       prayerList.hidden = true;
       prayerNext.hidden = true;
@@ -792,7 +786,7 @@
       prayerList.hidden = true;
       prayerNext.hidden = true;
       prayerHint.hidden = false;
-      prayerHint.textContent = "تعذّر تحميل المواقيت — تحقق من اسم المدينة";
+      prayerHint.textContent = "تعذّر تحميل المواقيت. تحقق من الاتصال بالإنترنت ثم أعد فتح اللوحة.";
     }
     // Re-render countdown every 30s while popup is open
     if (prayerTimer) clearInterval(prayerTimer);
@@ -915,10 +909,8 @@
     });
   }
 
-  // ---- Side panel buttons -------------------------------------------------
-  // Two identical buttons in the popup (quick-actions bar at the top +
-  // secondary button below the "show verse now"). Both call the same
-  // handler and require a user gesture, which the popup click provides.
+  // ---- Side panel button --------------------------------------------------
+  // Opening it needs a user gesture, which the click provides.
   async function openSidePanel() {
     try {
       if (!chrome.sidePanel || !chrome.sidePanel.open) {
@@ -950,12 +942,37 @@
     }
   }
 
-  const openSidePanelBtn = document.getElementById("qs-open-sidepanel");
-  const openSidePanelTop = document.getElementById("qs-open-sidepanel-top");
-  if (openSidePanelBtn)
-    openSidePanelBtn.addEventListener("click", openSidePanel);
-  if (openSidePanelTop)
-    openSidePanelTop.addEventListener("click", openSidePanel);
+  document
+    .getElementById("qs-open-sidepanel")
+    .addEventListener("click", openSidePanel);
+
+  // ---- Tabs ---------------------------------------------------------------
+  const tabList = document.querySelector(".tabs");
+  const tabs = [...tabList.children];
+  function selectTab(tab) {
+    tabs.forEach((t, i) => {
+      const on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+      if (on) tabList.style.setProperty("--tab", i);
+    });
+    document.querySelector(".panels").scrollTop = 0;
+  }
+  tabList.addEventListener("click", (e) => {
+    const tab = e.target.closest("button");
+    if (tab) selectTab(tab);
+  });
+  tabList.addEventListener("keydown", (e) => {
+    // Right to left: the next tab is on the left
+    const step = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const at = tabs.indexOf(document.activeElement);
+    const next = tabs[(at + step + tabs.length) % tabs.length];
+    next.focus();
+    selectTab(next);
+  });
 
   // ---- Background theme picker ----------------------------------------
   const BG_THEME_KEY = "qs_bg_theme";
@@ -963,14 +980,12 @@
   function activateSwatch(key) {
     // Highlight the active swatch.
     document.querySelectorAll(".pop-bg__swatch").forEach((s) => {
-      s.classList.toggle("pop-bg__swatch--active", s.dataset.theme === key);
+      const on = s.dataset.theme === key;
+      s.classList.toggle("pop-bg__swatch--active", on);
+      s.setAttribute("aria-pressed", String(on));
     });
-    // Apply the same photo background to the popup body.
-    if (key && key !== "glass") {
-      document.body.setAttribute("data-bg-theme", key);
-    } else {
-      document.body.removeAttribute("data-bg-theme");
-    }
+    // The panel takes the photo and its colours.
+    document.documentElement.setAttribute("data-bg-theme", key);
   }
 
   // Initialise from storage
