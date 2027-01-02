@@ -561,12 +561,6 @@
   if (chrome && chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (!msg || typeof msg !== "object") return;
-      if (msg.type === "qs-show-now") {
-        loadAyah(true) // bypass throttle — popup already cleared qs_last_shown
-          .then(() => sendResponse && sendResponse({ ok: true }))
-          .catch(() => sendResponse && sendResponse({ ok: false }));
-        return true;
-      }
       if (msg.type === "qs-azan-started") {
         showAzan(
           msg.prayerName || "الصلاة",

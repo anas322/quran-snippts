@@ -56,20 +56,6 @@ const AZAN_RECITERS = {
   azan5: { name: "أذان 5", url: "assets/azan/458122.mp3", stopAfter: 29.7 },
 };
 
-// Google search queries used when the popup opens a fresh tab so the
-// content-script can surface a verse on top of the search page.
-const VERSE_TAB_QUERIES = [
-  "ذكر الله",
-  "أذكار الصباح والمساء",
-  "quran translation",
-  "islamic reminders",
-  "hadith of the day",
-  "الرحمة في القرآن",
-  "الصبر في الإسلام",
-  "peaceful verses quran",
-  "دعاء اليوم",
-];
-
 // ---- Preferences --------------------------------------------------------
 function getPrefs() {
   return new Promise((resolve) => {
@@ -383,35 +369,6 @@ async function stopAzan() {
   chrome.runtime.sendMessage({ target: "offscreen", type: "qs-stop-azan" });
 }
 
-// ---- Open a fresh tab so the content-script can inject a verse ---------
-async function openVerseTab() {
-  try {
-    // Clear throttle so the toast is guaranteed to appear.
-    await new Promise((r) => chrome.storage.local.remove(["qs_last_shown"], r));
-    const q =
-      VERSE_TAB_QUERIES[Math.floor(Math.random() * VERSE_TAB_QUERIES.length)];
-    const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
-    const tab = await chrome.tabs.create({ url, active: true });
-    if (!tab || !tab.id) return;
-    // As a safety net, also send the "show now" message once the tab
-    // finishes loading, in case the content-script skips its auto-fire.
-    const tabId = tab.id;
-    const listener = (updatedTabId, info) => {
-      if (updatedTabId !== tabId) return;
-      if (info.status !== "complete") return;
-      chrome.tabs.onUpdated.removeListener(listener);
-      setTimeout(() => {
-        chrome.tabs.sendMessage(tabId, { type: "qs-show-now" }, () => {
-          void chrome.runtime.lastError;
-        });
-      }, 400);
-    };
-    chrome.tabs.onUpdated.addListener(listener);
-  } catch (err) {
-    console.warn("[QS bg] openVerseTab failed", err);
-  }
-}
-
 // ---- Event wiring -------------------------------------------------------
 chrome.runtime.onInstalled.addListener(() => {
   schedulePrayers();
@@ -711,10 +668,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "qs-azan-auto-ended") {
     stopAzan();
     return;
-  }
-  if (msg.type === "qs-open-verse-tab") {
-    openVerseTab().then(() => sendResponse({ ok: true }));
-    return true;
   }
   if (msg.type === "qs-open-side-panel") {
     openSidePanel(_sender).then((ok) => sendResponse({ ok }));

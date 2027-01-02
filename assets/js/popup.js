@@ -1,5 +1,5 @@
 /* =========================================================
- * Quran Snippets — extension popup logic
+ * Quran Snippets — the settings panel behind the toolbar icon
  * ========================================================= */
 
 (function () {
@@ -401,16 +401,12 @@
   const translationToggle = document.getElementById("qs-translation");
   const wordbywordToggle = document.getElementById("qs-wordbyword");
   const readalongToggle = document.getElementById("qs-readalong");
-  const showNowBtn = document.getElementById("qs-show-now");
   const status = document.getElementById("qs-status");
   const wordLangSel = document.getElementById("qs-wordlang");
   const wordLangRow = document.getElementById("qs-wordlang-row");
   const countrySel = document.getElementById("qs-country");
   const citySel = document.getElementById("qs-city");
   const methodSel = document.getElementById("qs-method");
-  const prayerList = document.getElementById("qs-prayer-list");
-  const prayerNext = document.getElementById("qs-prayer-next");
-  const prayerHint = document.getElementById("qs-prayer-hint");
   const notifyToggle = document.getElementById("qs-notify");
   const azanToggle = document.getElementById("qs-azan");
   const reminderToggle = document.getElementById("qs-reminder");
@@ -569,7 +565,6 @@
     populateCities(country, city);
 
     methodSel.value = String(prefs.calcMethod || 5);
-    refreshPrayer(city, country, prefs.calcMethod || 5);
   });
 
   reciterSel.addEventListener("change", async () => {
@@ -657,163 +652,12 @@
     });
   }
 
-  // ---- Prayer times (aladhan.com) -----------------------------------------
-  let prayerTimer = null;
-
-  async function fetchPrayerTimes(city, country, method) {
-    const params = new URLSearchParams({
-      city,
-      country: country || "",
-      method: String(method || 5),
-    });
-    const res = await fetch(
-      `https://api.aladhan.com/v1/timingsByCity?${params.toString()}`,
-    );
-    if (!res.ok) throw new Error("aladhan " + res.status);
-    const json = await res.json();
-    return json && json.data;
-  }
-
-  function toMinutes(hhmm) {
-    const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || "");
-    if (!m) return null;
-    return Number(m[1]) * 60 + Number(m[2]);
-  }
-
-  function fmtHHMM(hhmm) {
-    // Convert "04:10" (24h) → Arabic 12h with ص (AM) / م (PM): "٤:١٠ ص"
-    const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || "");
-    if (!m) return "";
-    let h = Number(m[1]);
-    const mm = m[2];
-    const period = h >= 12 ? "م" : "ص";
-    h = h % 12 || 12;
-    return (h + ":" + mm + " " + period).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
-  }
-
-  const PRAYER_NAMES_AR = {
-    Fajr: "الفجر",
-    Sunrise: "الشروق",
-    Dhuhr: "الظهر",
-    Asr: "العصر",
-    Maghrib: "المغرب",
-    Isha: "العشاء",
-  };
-  const PRAYER_KEYS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
-
-  function renderPrayers(data) {
-    if (!data || !data.timings) {
-      prayerList.hidden = true;
-      prayerNext.hidden = true;
-      prayerHint.hidden = false;
-      prayerHint.textContent = "تعذّر تحميل المواقيت";
-      return;
-    }
-    const t = data.timings;
-    const now = new Date();
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-
-    // Find next prayer
-    let nextKey = null;
-    let nextMin = Infinity;
-    PRAYER_KEYS.forEach((k) => {
-      if (k === "Sunrise") return; // not a salah, skip for "next"
-      const m = toMinutes(t[k]);
-      if (m == null) return;
-      if (m > nowMin && m < nextMin) {
-        nextMin = m;
-        nextKey = k;
-      }
-    });
-    // If no next today, next is tomorrow's Fajr
-    if (!nextKey) {
-      const fajr = toMinutes(t.Fajr);
-      if (fajr != null) {
-        nextKey = "Fajr";
-        nextMin = fajr + 24 * 60;
-      }
-    }
-
-    // Header card: next prayer + countdown
-    if (nextKey) {
-      const diff = nextMin - nowMin;
-      prayerNext.innerHTML = `
-        <div class="pop-prayer__next-label">الصلاة القادمة</div>
-        <div class="pop-prayer__next-name">${PRAYER_NAMES_AR[nextKey] || nextKey}</div>
-        <div class="pop-prayer__next-time">${fmtHHMM(t[nextKey])} <span>· ${QS_prayerArch.countdown(diff)}</span></div>`;
-      prayerNext.hidden = false;
-      QS_prayerArch.draw(t);
-    } else {
-      prayerNext.hidden = true;
-    }
-
-    // Full list
-    prayerList.innerHTML = "";
-    PRAYER_KEYS.forEach((k) => {
-      if (!t[k]) return;
-      const row = document.createElement("div");
-      row.className =
-        "pop-prayer__row" + (k === nextKey ? " pop-prayer__row--next" : "");
-      const name = document.createElement("span");
-      name.className = "pop-prayer__name";
-      name.textContent = PRAYER_NAMES_AR[k] || k;
-      const time = document.createElement("span");
-      time.className = "pop-prayer__time";
-      time.textContent = fmtHHMM(t[k]);
-      row.appendChild(name);
-      row.appendChild(time);
-      prayerList.appendChild(row);
-    });
-    prayerList.hidden = false;
-    prayerHint.hidden = true;
-  }
-
-  async function refreshPrayer(city, country, method) {
-    lastPrayerData = null;
-    QS_prayerArch.clear();
-    if (!city || !country) {
-      prayerList.hidden = true;
-      prayerNext.hidden = true;
-      prayerHint.hidden = false;
-      prayerHint.textContent = "اختر دولتك ومدينتك لعرض مواقيت الصلاة";
-      return;
-    }
-    try {
-      const data = await fetchPrayerTimes(city, country, method);
-      renderPrayers(data);
-    } catch (err) {
-      console.warn("[Quran Snippets popup] prayer fetch failed", err);
-      prayerList.hidden = true;
-      prayerNext.hidden = true;
-      prayerHint.hidden = false;
-      prayerHint.textContent = "تعذّر تحميل المواقيت. تحقق من الاتصال بالإنترنت ثم أعد فتح اللوحة.";
-    }
-    // Re-render countdown every 30s while popup is open
-    if (prayerTimer) clearInterval(prayerTimer);
-    prayerTimer = setInterval(async () => {
-      const prefs = await getPrefs();
-      if (!prefs.city) return;
-      // Re-render from cache without re-fetching (countdown only needs current time)
-      const data = lastPrayerData;
-      if (data) renderPrayers(data);
-    }, 30 * 1000);
-  }
-
-  let lastPrayerData = null;
-  // Patch renderPrayers to cache the latest data
-  const _renderPrayers = renderPrayers;
-  renderPrayers = function (data) {
-    if (data) lastPrayerData = data;
-    return _renderPrayers(data);
-  };
-
   // Country / city / method dropdowns
   countrySel.addEventListener("change", async () => {
     const code = countrySel.value;
     populateCities(code, null);
     // Clear the saved city; user will pick a new one
     await setPrefs({ country: code, city: "" });
-    refreshPrayer("", code, Number(methodSel.value) || 5);
     flashSaved();
   });
 
@@ -822,134 +666,14 @@
     const country = countrySel.value;
     const method = Number(methodSel.value) || 5;
     await setPrefs({ city, country, calcMethod: method });
-    if (city) refreshPrayer(city, country, method);
     flashSaved();
   });
 
   methodSel.addEventListener("change", async () => {
     const method = Number(methodSel.value) || 5;
-    const city = citySel.value;
-    const country = countrySel.value;
     await setPrefs({ calcMethod: method });
-    if (city && country) refreshPrayer(city, country, method);
     flashSaved();
   });
-
-  // ---- "Show verse now" button -------------------------------------------
-  function clearThrottle() {
-    return new Promise((resolve) => {
-      if (chrome && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.remove(["qs_last_shown"], resolve);
-      } else {
-        try {
-          localStorage.removeItem("qs_last_shown");
-        } catch {}
-        resolve();
-      }
-    });
-  }
-
-  function queryActiveTab() {
-    return new Promise((resolve) => {
-      if (!(chrome && chrome.tabs && chrome.tabs.query)) return resolve(null);
-      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        resolve(tabs && tabs[0] ? tabs[0] : null);
-      });
-    });
-  }
-
-  function sendShowNow(tabId) {
-    return new Promise((resolve) => {
-      if (!(chrome && chrome.tabs && chrome.tabs.sendMessage)) {
-        return resolve({ ok: false, reason: "no-tabs-api" });
-      }
-      try {
-        chrome.tabs.sendMessage(tabId, { type: "qs-show-now" }, (response) => {
-          if (chrome.runtime.lastError) {
-            return resolve({ ok: false, reason: "no-receiver" });
-          }
-          resolve({ ok: !!(response && response.ok), reason: "ok" });
-        });
-      } catch {
-        resolve({ ok: false, reason: "throw" });
-      }
-    });
-  }
-
-  if (showNowBtn) {
-    showNowBtn.addEventListener("click", async () => {
-      showNowBtn.disabled = true;
-      await clearThrottle();
-      // Ask the background worker to open a fresh tab with a random
-      // Google search query so the content-script surfaces a verse
-      // on top of it. Falls back to opening the new-tab page.
-      try {
-        chrome.runtime.sendMessage(
-          { type: "qs-open-verse-tab" },
-          (response) => {
-            void chrome.runtime.lastError;
-            if (response && response.ok) {
-              window.close();
-            } else {
-              // Fallback: open the extension's own new-tab page.
-              try {
-                chrome.tabs.create({ url: "chrome://newtab" });
-                window.close();
-              } catch {
-                showStatus("تعذّر فتح تبويب جديد", "err");
-              }
-            }
-            showNowBtn.disabled = false;
-          },
-        );
-      } catch {
-        showStatus("تعذّر فتح تبويب جديد", "err");
-        showNowBtn.disabled = false;
-      }
-    });
-  }
-
-  document.getElementById("qs-open-mushaf").addEventListener("click", () => {
-    chrome.tabs.create({ url: "mushaf.html" });
-    window.close();
-  });
-
-  // ---- Side panel button --------------------------------------------------
-  // Opening it needs a user gesture, which the click provides.
-  async function openSidePanel() {
-    try {
-      if (!chrome.sidePanel || !chrome.sidePanel.open) {
-        showStatus("يتطلب Chrome 114+", "err");
-        return;
-      }
-      // Prefer the currently focused window so the panel opens beside
-      // the active tab, not on a random one.
-      let winId = null;
-      try {
-        const focused = await chrome.windows.getLastFocused({
-          populate: false,
-        });
-        if (focused) winId = focused.id;
-      } catch {}
-      if (winId == null) {
-        const wins = await chrome.windows.getAll({ populate: false });
-        if (wins && wins[0]) winId = wins[0].id;
-      }
-      if (winId == null) {
-        showStatus("لم يتم العثور على نافذة", "err");
-        return;
-      }
-      await chrome.sidePanel.open({ windowId: winId });
-      window.close();
-    } catch (err) {
-      console.warn("[QS popup] side panel open failed", err);
-      showStatus("تعذّر فتح اللوحة", "err");
-    }
-  }
-
-  document
-    .getElementById("qs-open-sidepanel")
-    .addEventListener("click", openSidePanel);
 
   // ---- Tabs ---------------------------------------------------------------
   const tabList = document.querySelector(".tabs");
@@ -969,8 +693,7 @@
     if (tab) selectTab(tab);
   });
   tabList.addEventListener("keydown", (e) => {
-    // Right to left: the next tab is on the left
-    const step = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (!step) return;
     e.preventDefault();
     const at = tabs.indexOf(document.activeElement);
@@ -984,22 +707,18 @@
   for (const { id, name } of QS_radio.STATIONS)
     radioEl("station").add(new Option(name, id));
   QS_radio.watch((radio, state) => {
-    const play = radioEl("play");
-    play.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${
-      radio.on ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4v16l13-8z"
-    }"/></svg>`;
-    play.classList.toggle("is-live", !!radio.on && state === "playing");
-    play.setAttribute("aria-label", radio.on ? "إيقاف الإذاعة" : "تشغيل الإذاعة");
-    radioEl("name").textContent = QS_radio.station(radio).name;
+    radioEl("on").checked = radio.on;
     radioEl("status").textContent = QS_radio.statusText(radio, state);
     radioEl("station").value = radio.station;
     if (document.activeElement !== radioEl("volume"))
       radioEl("volume").value = radio.volume;
     radioEl("site").checked = radio.showOnSites;
     radioEl("enabled").checked = radio.enabled;
-    radioEl("options").inert = !radio.enabled;
+    radioEl("options").hidden = !radio.enabled;
   });
-  radioEl("play").addEventListener("click", () => QS_radio.toggle());
+  radioEl("on").addEventListener("change", (e) =>
+    QS_radio.set({ on: e.target.checked }),
+  );
   radioEl("station").addEventListener("change", (e) =>
     QS_radio.set({ station: e.target.value }),
   );
@@ -1017,16 +736,28 @@
   const athkarOn = document.getElementById("qs-athkar-enabled");
   const athkarForm = document.getElementById("qs-athkar-form");
   QS_athkarReader.settingsForm(athkarForm);
-  QS_athkarReader.cards(
-    document.getElementById("qs-athkar-cards"),
-    ({ settings }) => {
-      athkarOn.checked = settings.enabled;
-      athkarForm.hidden = !settings.enabled;
-    },
-  );
+  QS_athkar.watch(({ settings }) => {
+    athkarOn.checked = settings.enabled;
+    athkarForm.hidden = !settings.enabled;
+  });
   athkarOn.addEventListener("change", () =>
     QS_athkar.set({ enabled: athkarOn.checked }),
   );
+
+  // ---- New tab page ------------------------------------------------------
+  const UI_STYLE_KEY = "qs_ui_style";
+  const uiChoices = document.querySelectorAll('[name="qs-ui"]');
+  const journeyOn = document.getElementById("qs-journey");
+  chrome.storage.local.get([UI_STYLE_KEY], (data) => {
+    const style = data[UI_STYLE_KEY] === "zen" ? "zen" : "classic";
+    for (const input of uiChoices) input.checked = input.value === style;
+  });
+  for (const input of uiChoices)
+    input.addEventListener("change", () =>
+      chrome.storage.local.set({ [UI_STYLE_KEY]: input.value }, flashSaved),
+    );
+  QS_journey.watch((_, on) => (journeyOn.checked = on));
+  journeyOn.addEventListener("change", () => QS_journey.setOn(journeyOn.checked));
 
   // ---- Background theme picker ----------------------------------------
   const BG_THEME_KEY = "qs_bg_theme";
