@@ -31,46 +31,100 @@
   );
 }
 html[data-bg-theme="reading"] {
-  --photo: url("/assets/images/background/aaron-burden-6jYoil2GhVk-unsplash.jpg");
+  --photo: url("/assets/images/background/aaron-burden-6jYoil2GhVk-unsplash.webp");
   --accent: #ffc27a;
   --on-accent: #2b1604;
   --pane: 30 17 12;
 }
 html[data-bg-theme="minarets"] {
-  --photo: url("/assets/images/background/ali-arif-soydas-uwzPks8CE3k-unsplash.jpg");
+  --photo: url("/assets/images/background/ali-arif-soydas-uwzPks8CE3k-unsplash.webp");
   --accent: #ffb877;
   --on-accent: #2b1505;
   --pane: 31 24 20;
 }
 html[data-bg-theme="storm"] {
-  --photo: url("/assets/images/background/breno-machado-in9-n0JwgZ0-unsplash.jpg");
+  --photo: url("/assets/images/background/breno-machado-in9-n0JwgZ0-unsplash.webp");
   --accent: #e3b0f5;
   --on-accent: #2a0f36;
   --pane: 22 14 30;
 }
 html[data-bg-theme="mosque"] {
-  --photo: url("/assets/images/background/david-monje-8vyCtLPlEBo-unsplash.jpg");
+  --photo: url("/assets/images/background/david-monje-8vyCtLPlEBo-unsplash.webp");
   --accent: #8fd6d9;
   --on-accent: #06282b;
   --pane: 24 14 12;
 }
 html[data-bg-theme="space"] {
-  --photo: url("/assets/images/background/nasa-Q1p7bh3SHj8-unsplash.jpg");
+  --photo: url("/assets/images/background/nasa-Q1p7bh3SHj8-unsplash.webp");
   --accent: #ffd08a;
   --on-accent: #2a1903;
   --pane: 6 14 30;
 }
 html[data-bg-theme="crescent"] {
-  --photo: url("/assets/images/background/mosque-crescent.png");
+  --photo: url("/assets/images/background/mosque-crescent.webp");
   --accent: #ffd27f;
   --on-accent: #2e1a02;
   --pane: 44 27 12;
 }
 html[data-bg-theme="valley"] {
-  --photo: url("/assets/images/background/golden-valley.png");
+  --photo: url("/assets/images/background/golden-valley.webp");
   --accent: #ff9f6b;
   --on-accent: #330f02;
   --pane: 10 20 44;
+}
+html[data-bg-theme="cover"] {
+  --dim: 0.78;
+  --photo: url("/assets/images/background/amirhadi-manavi-moghadam-ZqUarOSIkwg-unsplash.webp");
+  --accent: #f2c46d;
+  --on-accent: #2b1c04;
+  --pane: 13 16 30;
+}
+html[data-bg-theme="pair"] {
+  --photo: url("/assets/images/background/amirhadi-manavi-moghadam-islFeSyDrRI-unsplash.webp");
+  --accent: #ead9b5;
+  --on-accent: #221a0b;
+  --pane: 17 17 18;
+}
+html[data-bg-theme="sunset"] {
+  --dim: 0.84;
+  --photo: url("/assets/images/background/anees-ur-rehman-0Sv1gUGlHkk-unsplash.webp");
+  --accent: #ffc670;
+  --on-accent: #2e1802;
+  --pane: 42 21 7;
+}
+html[data-bg-theme="night"] {
+  --photo: url("/assets/images/background/engin-akyurt-cX9HBsPHIT0-unsplash.webp");
+  --accent: #cbd8e8;
+  --on-accent: #101820;
+  --pane: 13 14 17;
+}
+html[data-bg-theme="mihrab"] {
+  --dim: 0.7;
+  --photo: url("/assets/images/background/firat-sahin-z-FotQ0wOqc-unsplash.webp");
+  --accent: #93dad0;
+  --on-accent: #06292a;
+  --pane: 34 17 11;
+}
+html[data-bg-theme="dome"] {
+  --dim: 0.84;
+  --photo: url("/assets/images/background/husien-bisky-7BJLevWXr5c-unsplash.webp");
+  --accent: #f7bd62;
+  --on-accent: #2c1a02;
+  --pane: 19 13 9;
+}
+html[data-bg-theme="prayer"] {
+  --dim: 0.88;
+  --photo: url("/assets/images/background/imad-alassiry-o9okmKW4MMI-unsplash.webp");
+  --accent: #ffb482;
+  --on-accent: #2e1505;
+  --pane: 22 19 20;
+}
+html[data-bg-theme="cairo"] {
+  --dim: 0.78;
+  --photo: url("/assets/images/background/omar-elsharawy-pwMbtwA9LRc-unsplash.webp");
+  --accent: #ffcaa6;
+  --on-accent: #31170a;
+  --pane: 44 28 22;
 }
 
 /* ─── Base ────────────────────────────────────────────────── */
@@ -106,6 +160,7 @@ body::after {
   inset: 0;
   z-index: -2;
   background: var(--photo) center / cover no-repeat;
+  filter: brightness(var(--dim, 1)); /* keeps small text clear on bright photos */
   opacity: 0;
   transform: scale(1.06);
   transition:
@@ -336,7 +391,7 @@ button {
 .nt__dock-inner {
   display: flex;
   align-items: flex-start;
-  gap: 4px;
+  gap: 2px;
   padding: 10px 14px 4px;
   margin-top: -10px;
   overflow-x: auto;
@@ -348,8 +403,8 @@ button {
   flex: none;
   display: grid;
   justify-items: center;
-  gap: 5px;
-  width: 58px;
+  gap: 4px;
+  width: 48px;
   padding: 0;
   color: var(--ink);
   text-decoration: none;
@@ -359,16 +414,16 @@ button {
 .nt__sc-add__icon {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
   background: #fffaf2;
   color: #1c1712;
   font-weight: 600;
 }
 .nt__sc__icon img {
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
 }
 .nt__sc-add__icon {
   background: none;
@@ -376,7 +431,7 @@ button {
   color: var(--ink);
 }
 .nt__sc-add__icon svg {
-  width: 16px;
+  width: 12px;
 }
 .nt__sc__label,
 .nt__sc-add__label {
@@ -384,27 +439,27 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1.4;
 }
 .nt__sc-divider {
   flex: none;
   width: 1px;
-  height: 26px;
-  margin: 6px 5px 0;
+  height: 20px;
+  margin: 4px 4px 0;
   background: var(--hair);
 }
 .nt__sc__del {
   position: absolute;
   top: -5px;
   inset-inline-end: 3px;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   padding: 0;
   border-radius: 50%;
   background: rgb(var(--pane));
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 16px;
   opacity: 0;
 }
 .nt__sc:hover .nt__sc__del,

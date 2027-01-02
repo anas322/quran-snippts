@@ -1944,9 +1944,9 @@
   // is. Items directly under the cursor scale the most (SCALE_MAX),
   // neighbours scale less, and distant items return to 1.
   function initDockMagnify(container) {
-    const SCALE_MAX = 1.3; // hovered item
+    const SCALE_MAX = 1.2; // hovered item
     const LIFT_MAX = -3; // translateY (px)
-    const INFLUENCE = 80; // pixel radius of influence
+    const INFLUENCE = 60; // pixel radius of influence
 
     function applyMagnify(mouseX) {
       const items = [...container.querySelectorAll(".nt__sc, .nt__sc-add")];

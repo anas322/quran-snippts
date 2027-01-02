@@ -13,13 +13,21 @@ self.QS_arch = (function () {
   // ---- Background photo --------------------------------------------------
   // Keys match qs_bg_theme values.
   const THEME_IMAGES = {
-    reading: "aaron-burden-6jYoil2GhVk-unsplash.jpg",
-    minarets: "ali-arif-soydas-uwzPks8CE3k-unsplash.jpg",
-    storm: "breno-machado-in9-n0JwgZ0-unsplash.jpg",
-    mosque: "david-monje-8vyCtLPlEBo-unsplash.jpg",
-    space: "nasa-Q1p7bh3SHj8-unsplash.jpg",
-    crescent: "mosque-crescent.png",
-    valley: "golden-valley.png",
+    reading: "aaron-burden-6jYoil2GhVk-unsplash.webp",
+    minarets: "ali-arif-soydas-uwzPks8CE3k-unsplash.webp",
+    storm: "breno-machado-in9-n0JwgZ0-unsplash.webp",
+    mosque: "david-monje-8vyCtLPlEBo-unsplash.webp",
+    space: "nasa-Q1p7bh3SHj8-unsplash.webp",
+    crescent: "mosque-crescent.webp",
+    valley: "golden-valley.webp",
+    cover: "amirhadi-manavi-moghadam-ZqUarOSIkwg-unsplash.webp",
+    pair: "amirhadi-manavi-moghadam-islFeSyDrRI-unsplash.webp",
+    sunset: "anees-ur-rehman-0Sv1gUGlHkk-unsplash.webp",
+    night: "engin-akyurt-cX9HBsPHIT0-unsplash.webp",
+    mihrab: "firat-sahin-z-FotQ0wOqc-unsplash.webp",
+    dome: "husien-bisky-7BJLevWXr5c-unsplash.webp",
+    prayer: "imad-alassiry-o9okmKW4MMI-unsplash.webp",
+    cairo: "omar-elsharawy-pwMbtwA9LRc-unsplash.webp",
   };
 
   function applyTheme(root, key) {

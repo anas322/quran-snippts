@@ -68,6 +68,46 @@
   --on-accent: #330f02;
   --pane: 10 20 44;
 }
+:host([data-qs-theme="cover"]) {
+  --accent: #f2c46d;
+  --on-accent: #2b1c04;
+  --pane: 13 16 30;
+}
+:host([data-qs-theme="pair"]) {
+  --accent: #ead9b5;
+  --on-accent: #221a0b;
+  --pane: 17 17 18;
+}
+:host([data-qs-theme="sunset"]) {
+  --accent: #ffc670;
+  --on-accent: #2e1802;
+  --pane: 42 21 7;
+}
+:host([data-qs-theme="night"]) {
+  --accent: #cbd8e8;
+  --on-accent: #101820;
+  --pane: 13 14 17;
+}
+:host([data-qs-theme="mihrab"]) {
+  --accent: #93dad0;
+  --on-accent: #06292a;
+  --pane: 34 17 11;
+}
+:host([data-qs-theme="dome"]) {
+  --accent: #f7bd62;
+  --on-accent: #2c1a02;
+  --pane: 19 13 9;
+}
+:host([data-qs-theme="prayer"]) {
+  --accent: #ffb482;
+  --on-accent: #2e1505;
+  --pane: 22 19 20;
+}
+:host([data-qs-theme="cairo"]) {
+  --accent: #ffcaa6;
+  --on-accent: #31170a;
+  --pane: 44 28 22;
+}
 
 * {
   box-sizing: border-box;
