@@ -3,7 +3,7 @@
  * The person's choices live in storage under "qs_radio". Every page only
  * reads and writes them; background.js follows them and the offscreen page
  * plays, so the radio carries on whatever happens to the tabs.
- * Used by background.js, newtab.js, popup.js and radio-button.js.
+ * Used by background.js, newtab.js, popup.js and corner-player.js.
  * ========================================================= */
 
 self.QS_radio = (function () {
@@ -33,7 +33,7 @@ self.QS_radio = (function () {
     station: "cairo",
     volume: 0.8,
     showOnSites: false, // the small button on websites
-    tucked: false, // that button is folded into the screen edge
+    tucked: false, // the small player is folded into the screen edge
   };
 
   const station = (r) => STATIONS.find((s) => s.id === r.station) || STATIONS[0];

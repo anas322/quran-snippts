@@ -2,7 +2,8 @@
  * Quran Snippets — the mushaf page
  * The whole tab as an open Madinah mushaf: turning pages, choosing a
  * verse to hear, the index, the search and the settings.
- * Text and search: mushaf-quran.js. Recitation: mushaf-player.js.
+ * Text and search: mushaf-quran.js. The recitation plays in the background
+ * (recite.js), so it goes on when this page is left.
  * ========================================================= */
 
 (async function () {
@@ -10,7 +11,6 @@
 
   const $ = (id) => document.getElementById("m-" + id);
   const Q = QS_quran;
-  const player = QS_mushafPlayer;
   const toAr = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const GLIDE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
@@ -279,17 +279,24 @@
   slider.addEventListener("change", () => show(Number(slider.value)));
 
   // ---- Verses ------------------------------------------------------------
+  let reading = QS_recite.OFF; // see recite.js
+  // only: this verse alone
+  function recite(v, only = false) {
+    reading = { status: "loading", v, only }; // shown at once
+    renderPlayer();
+    QS_recite.send("play", { v, only });
+  }
+
   let chosen = null; // the verse that was clicked or looked for
   let hits = null; // { v, hits } words found by the search
 
   // Colours the chosen verse, the one being read and the words found
   function paint(el) {
-    const reading = player.state.status === "off" ? null : player.state.v;
     for (const word of (el || book).querySelectorAll(".w")) {
       const v = Number(word.dataset.v);
       const i = Number(word.dataset.i);
       word.classList.toggle("is-chosen", v === chosen);
-      word.classList.toggle("is-read", v === reading);
+      word.classList.toggle("is-read", v === reading.v);
       word.classList.toggle(
         "is-hit",
         hits?.v === v && hits.hits.some(([from, to]) => i >= from && i <= to),
@@ -335,8 +342,8 @@
   });
 
   const actions = {
-    from: () => player.play(chosen),
-    only: () => player.play(chosen, { only: true }),
+    from: () => recite(chosen),
+    only: () => recite(chosen, true),
     tafsir: () => openTafsir(chosen),
     mark: () => toggleMark(chosen),
     async copy() {
@@ -584,7 +591,6 @@
   function applyVoice() {
     const voice = voiceOf(prefs.reciter);
     $("voice").textContent = voiceName(voice);
-    player.set({ reciter: voice });
   }
   $("voices").addEventListener("toggle", (e) => {
     if (e.newState !== "open") return;
@@ -619,11 +625,6 @@
   function applySettings() {
     root.dataset.paper = prefs.paper;
     layout();
-    player.set({
-      repeat: prefs.repeat || Infinity,
-      until: prefs.until,
-      speed: prefs.speed,
-    });
   }
 
   // For the journey (see journey.js): only background.js keeps the score
@@ -632,7 +633,6 @@
       chrome.runtime.sendMessage({ type: "qs-did", action, ...details }).catch(() => {});
     } catch {}
   };
-  player.onHeard((v, reciter) => did("listen", { reciter }));
   // A page counts once it has been open, and looked at, long enough to read
   const READ_SECONDS = 15;
   let openFor = 0;
@@ -650,7 +650,8 @@
   const PLAY = "M8 5v14l11-7z";
   const PAUSE = "M7 5h4v14H7zM13 5h4v14h-4z";
   let lastRead = null;
-  player.onChange(({ status, v, only }) => {
+  function renderPlayer() {
+    const { status, v, only } = reading;
     const on = status === "playing" || status === "loading";
     const play = $("play");
     play.className = `play is-${status}`;
@@ -679,51 +680,27 @@
         );
       }
       lastRead = v;
-      if (chosen !== null) {
+      // Another verse the person has chosen meanwhile stays chosen
+      if (began || v === chosen) {
         chosen = null;
         hits = null;
       }
-      setMedia(v);
     }
-    if (navigator.mediaSession)
-      navigator.mediaSession.playbackState = status === "off" ? "none" : on ? "playing" : "paused";
     paint();
-  });
+  }
 
   function playPause() {
-    const { status } = player.state;
-    if (status === "playing" || status === "loading") player.pause();
-    else if (status === "off") player.play(chosen ?? Q.pageStart(shown[0]));
-    else player.resume();
+    if (reading.status === "off") recite(chosen ?? Q.pageStart(shown[0]));
+    else QS_recite.toggle(reading);
   }
   $("play").addEventListener("click", playPause);
-  $("prev").addEventListener("click", () => player.step(-1));
-  $("next").addEventListener("click", () => player.step(1));
-  $("stop").addEventListener("click", () => player.stop());
+  $("prev").addEventListener("click", () => QS_recite.send("prev"));
+  $("next").addEventListener("click", () => QS_recite.send("next"));
+  $("stop").addEventListener("click", () => QS_recite.send("stop"));
 
-  // The keyboard's media keys and the browser's own media button
-  function setMedia(v) {
-    if (!navigator.mediaSession) return;
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: `سورة ${nameOf(v)}`,
-      artist: voiceName(voiceOf(prefs.reciter)),
-    });
-  }
-  for (const [name, act] of [
-    ["play", () => player.resume()],
-    ["pause", () => player.pause()],
-    ["previoustrack", () => player.step(-1)],
-    ["nexttrack", () => player.step(1)],
-    ["stop", () => player.stop()],
-  ])
-    navigator.mediaSession?.setActionHandler(name, act);
-
-  // The radio is quiet while a verse is read; the azan pauses the reading
-  QS_radio.quietDuring(player.audio);
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.qs_bg_theme) applyTheme(changes.qs_bg_theme.newValue);
-    if (changes.qs_azan_active?.newValue) player.pause();
   });
 
   // ---- Keys --------------------------------------------------------------
@@ -762,11 +739,17 @@
   // ---- Begin -------------------------------------------------------------
   applyVoice();
   applySettings();
-  player.stop();
+  reading = await QS_recite.get();
   const asked = new URLSearchParams(location.search).get("v"); // "2:255"
   const [s, a] = (asked || "").split(":").map(Number);
-  if (s >= 1 && s <= 114 && a >= 1 && a <= Q.surah(s).count) goTo(Q.verse(s, a));
-  else show(prefs.page);
+  if (s >= 1 && s <= 114 && a >= 1 && a <= Q.surah(s).count) {
+    if (reading.status !== "off") lastRead = reading.v; // stay at the verse asked for
+    goTo(Q.verse(s, a));
+  } else show(prefs.page);
+  await QS_recite.watch((state) => {
+    reading = state;
+    renderPlayer();
+  });
   history.replaceState(null, "", location.pathname); // a reload keeps the page
   root.classList.add("is-open");
 })();

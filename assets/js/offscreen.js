@@ -1,7 +1,7 @@
 /* =========================================================
  * Quran Snippets — offscreen audio player
- * Plays the adhan and the Quran radio when the background service
- * worker tells us to. Service workers cannot use <audio>, so we do it here.
+ * Plays the adhan, the Quran radio and the mushaf's recitation when the
+ * background service worker tells us to. Service workers cannot use <audio>, so we do it here.
  * ========================================================= */
 
 (function () {
@@ -16,9 +16,10 @@
   function closeWhenIdle() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!current && !radio.url) window.close();
+      if (!current && !radio.url && reciter.state.status === "off") window.close();
     }, IDLE_MS);
   }
+  const reciter = QS_mushafPlayer;
   let current = null;
   let currentBlobUrl = null;
   let turn = 0; // a stop also cancels an azan that is still loading
@@ -49,7 +50,7 @@
     url: null, // set while the radio is on
     volume: 0.8,
     audio: null,
-    quiet: new Set(), // tabs playing a recitation
+    quiet: new Set(), // what is reciting: tabs, or the mushaf
     tries: 0,
     retryTimer: null,
     movedAt: 0, // when the sound last advanced
@@ -73,6 +74,7 @@
         return;
       }
       this.url = url;
+      reciter.pause(); // the radio was asked for just now
       this.tries = 0;
       this.state = "off";
       this.report("connecting");
@@ -161,11 +163,97 @@
     if (port.name !== "qs-radio-quiet") return;
     radio.quiet.add(port);
     radio.fade();
+    // The mushaf waits too, and then goes on by itself
+    if (["playing", "loading"].includes(reciter.state.status)) {
+      reciter.pause();
+      waiting = true;
+    }
+    tabs.add(port);
     port.onDisconnect.addListener(() => {
       radio.quiet.delete(port);
       radio.fade();
+      tabs.delete(port);
+      if (!waiting || tabs.size) return;
+      waiting = false;
+      reciter.resume();
     });
   });
+
+  // ---- The mushaf's recitation --------------------------------------------
+  // Asked for through background.js, which also keeps the state that every
+  // page shows (see recite.js).
+  const tabs = new Set(); // playing a verse of their own
+  let waiting = false; // for one of them to finish
+  const voiceName = ([, name, style]) => (style ? `${name} (${style})` : name);
+
+  reciter.onChange(({ status, v, only }) => {
+    const state = { status, v, only };
+    if (status === "off") {
+      state.v = null;
+      closeWhenIdle();
+    } else {
+      state.surah = QS_quran.surah(QS_quran.surahOf(v)).name;
+      state.ayah = QS_quran.ayahOf(v);
+      state.reciter = voiceName(reciter.options.reciter);
+    }
+    if (status === "playing") radio.quiet.add(reciter);
+    else if (status !== "loading") radio.quiet.delete(reciter);
+    radio.fade();
+    setMedia(state);
+    chrome.runtime.sendMessage({ type: "qs-recite-state", state }).catch(() => {});
+  });
+  reciter.onHeard((_, id) =>
+    chrome.runtime
+      .sendMessage({ type: "qs-did", action: "listen", reciter: id })
+      .catch(() => {}),
+  );
+
+  // The keyboard's media keys and the browser's own media button
+  function setMedia({ status, surah, ayah, reciter: artist }) {
+    const media = navigator.mediaSession;
+    if (!media) return;
+    const off = status === "off";
+    media.metadata = off
+      ? null
+      : new MediaMetadata({ title: `سورة ${surah}، الآية ${ayah}`, artist });
+    media.playbackState = off ? "none" : status === "playing" || status === "loading" ? "playing" : "paused";
+    for (const [name, act] of [
+      ["play", reciter.resume],
+      ["pause", reciter.pause],
+      ["previoustrack", () => reciter.step(-1)],
+      ["nexttrack", () => reciter.step(1)],
+      ["stop", reciter.stop],
+    ])
+      media.setActionHandler(name, off ? null : act);
+  }
+
+  let text = null; // the surahs' names and places, loaded when first needed
+  let asked = Promise.resolve(); // one request after the other
+  function recite({ act, v, only, last, options }) {
+    asked = asked
+      .then(async () => {
+        await (text ??= QS_quran.load());
+        waiting = false;
+        reciter.set({
+          reciter: QS_RECITERS.find(([id]) => id === options.reciter) || QS_RECITERS[0],
+          repeat: options.repeat === 0 ? Infinity : options.repeat || 1, // 0 = until stopped
+          until: options.until || "end",
+          speed: options.speed || 1,
+        });
+        if (act !== "play" && act !== "stop" && reciter.state.status === "off" && last?.v != null)
+          reciter.adopt(last);
+        if (act === "play") reciter.play(v, { only });
+        else if (act === "pause") reciter.pause();
+        else if (act === "resume") reciter.resume();
+        else if (act === "stop") reciter.stop();
+        else if (act === "next") reciter.step(1);
+        else if (act === "prev") reciter.step(-1);
+      })
+      .catch((err) => {
+        text = null;
+        console.warn("[QS offscreen] recitation failed", err);
+      });
+  }
   closeWhenIdle();
 
   // Fetch the audio and strip any leading NUL padding. Some CDN files
@@ -200,6 +288,8 @@
   async function play(url, stopAfter, playBefore = Infinity) {
     if (!url) return;
     stop();
+    waiting = false;
+    reciter.pause(); // the azan comes first
     const mine = turn;
     clearTimeout(idleTimer);
     console.info("[QS offscreen] playing", url);
@@ -284,6 +374,8 @@
       radio.play(msg.url, msg.volume);
     } else if (msg.type === "qs-radio-stop") {
       radio.stop();
+    } else if (msg.type === "qs-recite") {
+      recite(msg);
     } else if (msg.type === "qs-offscreen-ping") {
       sendResponse && sendResponse({ ok: true, ready: true });
     }

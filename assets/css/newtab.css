@@ -374,6 +374,21 @@ button {
   font-size: 12px;
 }
 
+/* The mushaf's player, in the place of its button */
+.nt__corner .nt__radio {
+  flex-direction: row-reverse;
+  gap: 4px;
+  margin: 0;
+}
+.nt__corner .nt__radio-name {
+  color: inherit;
+  text-align: end;
+  text-decoration: none;
+}
+:is(.nt__radio, .nt__athkar)[hidden] {
+  display: none;
+}
+
 /* Shortcuts */
 .nt__dock-inner {
   display: flex;

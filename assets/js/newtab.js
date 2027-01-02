@@ -1637,6 +1637,25 @@
       $("nt-mushaf-at").textContent = `تابع من صفحة ${toAr(last.page)}`;
   });
 
+  // While it is being recited, the button is its player
+  let reciting = QS_recite.OFF;
+  $("nt-recite-play").addEventListener("click", () => QS_recite.toggle(reciting));
+  $("nt-recite-stop").addEventListener("click", () => QS_recite.send("stop"));
+  QS_recite.watch((state) => {
+    reciting = state;
+    const off = state.status === "off";
+    $("nt-recite").hidden = off;
+    $("nt-mushaf").hidden = !off;
+    if (off) return;
+    const on = QS_recite.isOn(state);
+    const play = $("nt-recite-play");
+    play.innerHTML = on ? PAUSE_SVG : PLAY_SVG;
+    play.classList.toggle("is-playing", state.status === "playing");
+    play.setAttribute("aria-label", on ? "إيقاف التلاوة مؤقتًا" : "متابعة التلاوة");
+    $("nt-recite-name").textContent = QS_recite.title(state);
+    $("nt-recite-note").textContent = QS_recite.note(state);
+  });
+
   // ═══════ ATHKAR ════════════════════════════════════════════
   QS_athkarReader.pill($("nt-athkar"));
   QS_athkar.watch(({ settings }) =>

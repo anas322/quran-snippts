@@ -16,7 +16,7 @@ try {
   console.warn("[QS bg] importScripts failed", e);
 }
 
-importScripts("radio.js", "athkar.js", "journey.js");
+importScripts("radio.js", "recite.js", "athkar.js", "journey.js");
 
 const STORAGE_KEY = "qs_prefs";
 const AZAN_ACTIVE_KEY = "qs_azan_active";
@@ -315,7 +315,8 @@ async function ensureOffscreen() {
       // The audio is played from a blob. AUDIO_PLAYBACK alone lets Chrome
       // close the page after 30 s, which could cut a longer azan.
       reasons: ["AUDIO_PLAYBACK", "BLOBS"],
-      justification: "Play the adhan (call to prayer) at prayer times.",
+      justification:
+        "Play the adhan at prayer times, and the Quran radio or recitation the user starts.",
     });
   } catch (err) {
     // Race: another handler may have just created it.
@@ -371,6 +372,7 @@ async function stopAzan() {
 
 // ---- Event wiring -------------------------------------------------------
 chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.remove([QS_recite.KEY]); // its player is gone
   schedulePrayers();
   followRadio();
   followAthkar();
@@ -380,6 +382,7 @@ chrome.runtime.onInstalled.addListener(() => {
   configureSidePanel();
 });
 chrome.runtime.onStartup.addListener(() => {
+  chrome.storage.local.remove([QS_recite.KEY]);
   schedulePrayers();
   followRadio();
   followAthkar();
@@ -427,6 +430,54 @@ function sendToPlayer(msg) {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[QS_radio.KEY]) followRadio();
 });
+
+// ---- The mushaf's recitation ---------------------------------------------
+// Passes requests from any page to the player, one after the other, with the
+// choices made in the mushaf: reciter, repeats, where to stop and speed.
+const MUSHAF_KEY = "qs_mushaf";
+let reciteQueue = Promise.resolve();
+
+function recite({ act, v, only }) {
+  reciteQueue = reciteQueue
+    .then(async () => {
+      const data = await chrome.storage.local.get([QS_recite.KEY, MUSHAF_KEY]);
+      const last = data[QS_recite.KEY] || QS_recite.OFF;
+      if (act !== "play" && !(await hasOffscreenDocument())) {
+        if (act === "stop")
+          await chrome.storage.local.set({ [QS_recite.KEY]: QS_recite.OFF });
+        if (act === "stop" || last.status === "off") return;
+      }
+      await ensureOffscreen();
+      const { reciter, repeat, until, speed } = data[MUSHAF_KEY] || {};
+      const options = { reciter, repeat, until, speed };
+      sendToPlayer({ type: "qs-recite", act, v, only, last, options });
+    })
+    .catch((err) => console.warn("[QS bg] recitation failed", err));
+}
+
+// A choice changed while it is being recited
+chrome.storage.onChanged.addListener((changes, area) => {
+  const change = area === "local" && changes[MUSHAF_KEY];
+  if (!change?.newValue) return;
+  const was = change.oldValue || {};
+  const changed = ["reciter", "repeat", "until", "speed"].some(
+    (key) => was[key] !== change.newValue[key],
+  );
+  if (changed) recite({ act: "set" });
+});
+
+// From the small player: to the mushaf that is open, or a new one
+async function openMushaf(sender) {
+  const url = chrome.runtime.getURL("mushaf.html");
+  const [open] = await chrome.runtime.getContexts({
+    contextTypes: ["TAB"],
+    documentUrls: [url],
+  });
+  if (!open)
+    return chrome.tabs.create({ url, index: sender.tab ? sender.tab.index + 1 : undefined });
+  await chrome.tabs.update(open.tabId, { active: true });
+  await chrome.windows.update(open.windowId, { focused: true });
+}
 
 // ---- Athkar reminders ---------------------------------------------------
 const ATHKAR_ALARM = "qs-athkar";
@@ -663,6 +714,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg.type === "qs-radio-state") {
     chrome.storage.local.set({ [QS_radio.STATE_KEY]: msg.state });
+    return;
+  }
+  if (msg.type === "qs-recite") {
+    recite(msg);
+    return;
+  }
+  if (msg.type === "qs-recite-state") {
+    chrome.storage.local.set({ [QS_recite.KEY]: msg.state });
+    return;
+  }
+  if (msg.type === "qs-recite-open") {
+    openMushaf(_sender).catch((err) => console.warn("[QS bg] mushaf failed", err));
     return;
   }
   if (msg.type === "qs-azan-auto-ended") {

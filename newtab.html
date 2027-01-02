@@ -43,6 +43,12 @@
             <i class="ak-star is-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7c-2-1.800-5-2.500-9-2.500V18c4 0 7 .7 9 2.500 2-1.800 5-2.500 9-2.500V4.500c-4 0-7 .7-9 2.500zM12 7v13.500"/></svg></i>
             <span><b>المصحف</b><small id="nt-mushaf-at">اقرأ واستمع</small></span>
           </a>
+          <!-- Takes its place while the mushaf is being recited -->
+          <div class="nt__radio" id="nt-recite" role="group" aria-label="تلاوة المصحف" hidden>
+            <button class="nt__radio-play" id="nt-recite-play" type="button"></button>
+            <a class="nt__radio-name" href="/mushaf.html" title="افتح المصحف"><b id="nt-recite-name"></b><span id="nt-recite-note"></span></a>
+            <button class="nt__mini" id="nt-recite-stop" type="button" title="إنهاء التلاوة" aria-label="إنهاء التلاوة"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+          </div>
           <!-- The athkar of this moment; opens the reader -->
           <button class="nt__athkar" id="nt-athkar" type="button" hidden></button>
         </div>
@@ -314,6 +320,7 @@
     <script src="/assets/js/data/word-meanings.js"></script>
     <script src="/assets/js/arch-popup.js"></script>
     <script src="/assets/js/radio.js"></script>
+    <script src="/assets/js/recite.js"></script>
     <script src="/assets/js/data/athkar.js"></script>
     <script src="/assets/js/athkar.js"></script>
     <script src="/assets/js/athkar-reader.js"></script>

@@ -103,6 +103,8 @@ self.QS_arch = (function () {
       '<path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/>',
     another:
       '<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',
+    prev: '<path d="M7 5l9 7-9 7zM19 5v14"/>',
+    next: '<path d="M17 5l-9 7 9 7zM5 5v14"/>',
     close: '<path d="M18 6L6 18M6 6l12 12"/>',
     mute: '<path d="M11 5L6 9H2v6h4l5 4zM23 9l-6 6M17 9l6 6"/>',
     check: '<path d="M20 6L9 17l-5-5"/>',
@@ -114,7 +116,7 @@ self.QS_arch = (function () {
 
   // ---- Stacking: popups open together sit under each other ----------------
   const stack = []; // open popups, top one first
-  let baseTop = 0; // kept free for the radio button
+  let baseTop = 0; // kept free for the small player
   function setTop(px) {
     baseTop = px;
     arrange();

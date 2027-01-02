@@ -3,6 +3,7 @@
  * Plays the recording of a whole surah and follows it verse by verse with
  * the published timings, so one verse, or everything from a verse on, can
  * be heard without gaps. Audio and timings: mp3quran.net.
+ * Runs in the offscreen page, so it carries on whatever happens to the tabs.
  * ========================================================= */
 
 self.QS_mushafPlayer = (function () {
@@ -157,16 +158,18 @@ self.QS_mushafPlayer = (function () {
 
   function pause() {
     if (state.status !== "playing" && state.status !== "loading") return;
-    if (!loaded) return stop(); // still fetching
+    job++; // also when it is still fetching
     audio.pause();
     update({ status: "paused" });
   }
   function resume() {
     if (state.status === "error") return play(state.v, { only: state.only });
     if (state.status !== "paused") return;
+    if (!loaded) return play(state.v, { only: state.only });
+    const mine = ++job;
     audio.play().then(
-      () => update({ status: "playing" }),
-      () => update({ status: "error" }),
+      () => mine === job && update({ status: "playing" }),
+      () => mine === job && update({ status: "error" }),
     );
   }
   function stop() {
@@ -182,21 +185,25 @@ self.QS_mushafPlayer = (function () {
 
   function set(change) {
     const other = change.reciter && change.reciter !== options.reciter;
+    const further = change.until && change.until !== options.until;
     Object.assign(options, change);
     audio.playbackRate = options.speed;
-    if (change.until && state.status !== "off" && !state.only) lastV = endOf(state.v);
+    if (further && state.status !== "off" && !state.only) lastV = endOf(state.v);
     if (!other) return;
     // A new voice goes on from the same verse
     if (state.status === "playing" || state.status === "loading")
       play(state.v, { only: state.only });
-    else {
-      loaded = "";
-      if (state.status !== "off") stop();
-    }
+    else loaded = "";
+  }
+
+  // Knows a paused recitation again after this page was closed
+  function adopt({ v, only }) {
+    lastV = only ? v : endOf(v);
+    update({ status: "paused", v, only });
   }
 
   return {
-    audio, options, state, play, pause, resume, stop, step, set,
+    audio, options, state, play, pause, resume, stop, step, set, adopt,
     // Called for every verse that was heard to its end
     onHeard(callback) {
       heard = callback;
