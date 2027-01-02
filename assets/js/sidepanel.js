@@ -1,6 +1,6 @@
 /* =========================================================
  * Quran Snippets — side panel logic
- * The next-prayer arch, the misbaha and the last verse seen.
+ * The next-prayer arch, the athkar, the misbaha and the last verse seen.
  * ========================================================= */
 
 (function () {
@@ -320,6 +320,21 @@
     if (e.target.closest("button")) return;
     e.preventDefault();
     tapTasbih();
+  });
+
+  // ---- Athkar ------------------------------------------------------------
+  QS_athkarReader.cards(document.getElementById("sp-athkar"));
+  // A reminder on a website asks for a set; the panel may already be open.
+  function openAsked(asked) {
+    if (!asked || Date.now() - asked.at > 15000) return;
+    chrome.storage.local.remove([QS_athkar.OPEN_KEY]);
+    QS_athkarReader.open(asked.set);
+  }
+  chrome.storage.local.get([QS_athkar.OPEN_KEY], (data) =>
+    openAsked(data[QS_athkar.OPEN_KEY]),
+  );
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local") openAsked(changes[QS_athkar.OPEN_KEY]?.newValue);
   });
 
   renderHijri();

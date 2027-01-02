@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-bg-theme="minarets">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/assets/css/theme.css" />
+    <link rel="stylesheet" href="/assets/css/athkar.css" />
+    <link rel="stylesheet" href="/assets/css/mushaf.css" />
+    <title>المصحف</title>
+  </head>
+  <body>
+    <header class="top">
+      <div class="top__side">
+        <a class="tool" href="/newtab.html" title="العودة إلى التبويب الجديد" aria-label="العودة إلى التبويب الجديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg></a>
+        <button type="button" class="place" id="m-place" popovertarget="m-index" title="فهرس السور"></button>
+      </div>
+      <button type="button" class="find" popovertarget="m-index" id="m-find">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        ابحث عن سورة أو آية أو صفحة
+      </button>
+      <div class="top__side">
+        <button type="button" class="tool" id="m-mark" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg></button>
+        <button type="button" class="tool" id="m-full" title="ملء الشاشة (F)" aria-label="ملء الشاشة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button type="button" class="tool" popovertarget="m-settings" title="إعدادات المصحف" aria-label="إعدادات المصحف"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+      </div>
+    </header>
+
+    <!-- The open book. Pages are drawn by mushaf.js -->
+    <main class="stage" id="m-stage" tabindex="-1">
+      <button type="button" class="turn turn--before" id="m-before" title="الصفحة السابقة" aria-label="الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div class="book" id="m-book"></div>
+      <button type="button" class="turn turn--after" id="m-after" title="الصفحة التالية" aria-label="الصفحة التالية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    </main>
+
+    <footer class="dock">
+      <button type="button" class="voice" popovertarget="m-voices" title="اختيار القارئ">
+        <small>القارئ</small><b id="m-voice"></b>
+      </button>
+      <div class="player">
+        <button type="button" class="tool" id="m-prev" title="الآية السابقة" aria-label="الآية السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l9 7-9 7zM19 5v14"/></svg></button>
+        <button type="button" class="play" id="m-play"><span></span></button>
+        <button type="button" class="tool" id="m-next" title="الآية التالية" aria-label="الآية التالية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5l-9 7 9 7zM5 5v14"/></svg></button>
+      </div>
+      <div class="now">
+        <span id="m-now" role="status"></span>
+        <button type="button" class="tool" id="m-stop" title="إنهاء التلاوة" aria-label="إنهاء التلاوة" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        <button type="button" class="tool" popovertarget="m-options" title="خيارات التلاوة" aria-label="خيارات التلاوة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l4 4-4 4M21 7H8a5 5 0 0 0-5 5M7 21l-4-4 4-4M3 17h13a5 5 0 0 0 5-5"/></svg></button>
+      </div>
+      <input type="range" class="leaf" id="m-slider" min="1" max="604" step="1" aria-label="الصفحة" />
+    </footer>
+
+    <!-- What to do with a verse -->
+    <div class="menu" id="m-verse" popover role="dialog" aria-labelledby="m-verse-name">
+      <h2 id="m-verse-name"></h2>
+      <button type="button" data-do="from"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 5v14l9-7z"/><path d="M17 7v10M21 7v10"/></svg>اقرأ من هنا وتابع</button>
+      <button type="button" data-do="only"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M7 4v16l13-8z"/></svg>هذه الآية فقط</button>
+      <button type="button" data-do="tafsir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.500A2.500 2.500 0 0 1 6.500 17H20M6.500 2H20v20H6.500A2.500 2.500 0 0 1 4 19.500v-15A2.500 2.500 0 0 1 6.500 2zM8 7h8M8 11h8"/></svg>التفسير</button>
+      <button type="button" data-do="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg>نسخ الآية</button>
+      <button type="button" data-do="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg><span></span></button>
+    </div>
+
+    <!-- Index and search -->
+    <section class="sheet" id="m-index" popover aria-label="الفهرس والبحث">
+      <input type="search" id="m-search" placeholder="سورة، أو جملة من آية، أو رقم صفحة" autocomplete="off" spellcheck="false" aria-label="ابحث في القرآن" />
+      <div class="ak-seg" id="m-tabs" role="radiogroup" aria-label="الفهرس">
+        <label><input type="radio" name="m-tab" value="surahs" checked /><span>السور</span></label>
+        <label><input type="radio" name="m-tab" value="juz" /><span>الأجزاء</span></label>
+        <label><input type="radio" name="m-tab" value="marks" /><span>العلامات</span></label>
+      </div>
+      <p class="sheet__count" id="m-count" role="status"></p>
+      <div class="sheet__list" id="m-list"></div>
+    </section>
+
+    <!-- Reciters -->
+    <section class="sheet" id="m-voices" popover aria-label="القراء">
+      <input type="search" id="m-voice-search" placeholder="ابحث في مائة قارئ" autocomplete="off" spellcheck="false" aria-label="ابحث عن قارئ" />
+      <div class="sheet__list" id="m-voice-list"></div>
+      <p class="note">رواية حفص عن عاصم. الصوت والتوقيت من mp3quran.net</p>
+    </section>
+
+    <section class="sheet sheet--left sheet--short" id="m-options" popover aria-label="خيارات التلاوة">
+      <h2>خيارات التلاوة</h2>
+      <div class="ak-form" id="m-options-form"></div>
+    </section>
+    <section class="sheet sheet--left sheet--short sheet--top" id="m-settings" popover aria-label="إعدادات المصحف">
+      <h2>المصحف</h2>
+      <div class="ak-form" id="m-settings-form"></div>
+      <p class="note">الأسهم: الصفحات. مسافة: تشغيل وإيقاف. F: ملء الشاشة. /: بحث</p>
+    </section>
+    <section class="sheet" id="m-tafsir" popover aria-labelledby="m-tafsir-name">
+      <h2 id="m-tafsir-name"></h2>
+      <div class="sheet__list" id="m-tafsir-text"></div>
+    </section>
+
+    <p class="toast" id="m-toast" role="status"></p>
+
+    <script src="/assets/js/data/reciters.js"></script>
+    <script src="/assets/js/radio.js"></script>
+    <script src="/assets/js/mushaf-quran.js"></script>
+    <script src="/assets/js/mushaf-player.js"></script>
+    <script src="/assets/js/mushaf.js"></script>
+  </body>
+</html>

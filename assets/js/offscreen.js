@@ -21,8 +21,10 @@
   }
   let current = null;
   let currentBlobUrl = null;
+  let turn = 0; // a stop also cancels an azan that is still loading
 
   function stop() {
+    turn++;
     closeWhenIdle();
     if (currentBlobUrl) {
       try {
@@ -192,14 +194,19 @@
     });
   }
 
-  async function play(url, stopAfter) {
+  // The clock jumps by this much only when the computer has been asleep
+  const SLEPT_MS = 5000;
+
+  async function play(url, stopAfter, playBefore = Infinity) {
     if (!url) return;
     stop();
+    const mine = turn;
     clearTimeout(idleTimer);
     console.info("[QS offscreen] playing", url);
     let src;
     try {
       const blob = await fetchCleanAudio(url);
+      if (mine !== turn) return;
       src = URL.createObjectURL(blob);
       currentBlobUrl = src;
     } catch (err) {
@@ -208,6 +215,13 @@
         err,
       );
       src = url;
+    }
+
+    if (mine !== turn) return;
+    // Asleep since the azan was called for: its time has passed
+    if (Date.now() > playBefore) {
+      stop();
+      return;
     }
 
     const a = new Audio(src);
@@ -224,9 +238,13 @@
     // Follows the audio's own clock, checked often ("timeupdate" alone can be
     // a quarter of a second late).
     if (stopAfter > 0) {
+      let lastTick = Date.now();
       const timer = setInterval(() => {
         if (current !== a) return clearInterval(timer);
-        const left = stopAfter - a.currentTime;
+        // Put to sleep in the middle: do not carry on after waking up
+        const slept = Date.now() - lastTick > SLEPT_MS;
+        lastTick = Date.now();
+        const left = slept ? 0 : stopAfter - a.currentTime;
         a.volume = Math.max(0, Math.min(1, left / FADE_SECONDS));
         if (left > 0) return;
         clearInterval(timer);
@@ -257,7 +275,7 @@
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || msg.target !== "offscreen") return;
     if (msg.type === "qs-play-azan" && msg.url) {
-      play(msg.url, msg.stopAfter);
+      play(msg.url, msg.stopAfter, msg.playBefore);
       sendResponse && sendResponse({ ok: true });
     } else if (msg.type === "qs-stop-azan") {
       stop();

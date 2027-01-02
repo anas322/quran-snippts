@@ -59,6 +59,11 @@ body::before {
   min-height: 43px;
 }
 
+#sp-athkar {
+  flex: none;
+  margin-top: 14px;
+}
+
 /* ─── Misbaha ─────────────────────────────────────────────── */
 .tasbih {
   flex: none;

@@ -909,6 +909,11 @@
     });
   }
 
+  document.getElementById("qs-open-mushaf").addEventListener("click", () => {
+    chrome.tabs.create({ url: "mushaf.html" });
+    window.close();
+  });
+
   // ---- Side panel button --------------------------------------------------
   // Opening it needs a user gesture, which the click provides.
   async function openSidePanel() {
@@ -1006,6 +1011,21 @@
   );
   radioEl("enabled").addEventListener("change", (e) =>
     QS_radio.set({ enabled: e.target.checked }),
+  );
+
+  // ---- Athkar ---------------------------------------------------------
+  const athkarOn = document.getElementById("qs-athkar-enabled");
+  const athkarForm = document.getElementById("qs-athkar-form");
+  QS_athkarReader.settingsForm(athkarForm);
+  QS_athkarReader.cards(
+    document.getElementById("qs-athkar-cards"),
+    ({ settings }) => {
+      athkarOn.checked = settings.enabled;
+      athkarForm.hidden = !settings.enabled;
+    },
+  );
+  athkarOn.addEventListener("change", () =>
+    QS_athkar.set({ enabled: athkarOn.checked }),
   );
 
   // ---- Background theme picker ----------------------------------------

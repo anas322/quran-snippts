@@ -7,7 +7,12 @@
 (function () {
   "use strict";
 
-  const { icon, showAzan, hideAzan, showReminder, hideReminder } = QS_arch;
+  const { icon, showAzan, hideAzan, hideReminder } = QS_arch;
+
+  // Athkar reminders; "صليت" also offers the athkar said after the prayer
+  const onPrayed = QS_athkar.offer(QS_athkar.openFromSite);
+  const showReminder = (key, name) =>
+    QS_arch.showReminder(key, name, { onPrayed });
 
   const API_BASE = "https://api.quran.com/api/v4";
   const AUDIO_BASE = "https://audio.qurancdn.com";

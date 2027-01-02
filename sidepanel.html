@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="/assets/css/theme.css" />
     <link rel="stylesheet" href="/assets/css/sidepanel.css" />
+    <link rel="stylesheet" href="/assets/css/athkar.css" />
     <title>Quran Snippets</title>
   </head>
   <body>
@@ -40,6 +41,9 @@
     </section>
     <div class="pop-prayer__list" id="sp-prayer-list"></div>
 
+    <!-- Athkar: each card opens the reader over this panel -->
+    <section id="sp-athkar" aria-label="الأذكار"></section>
+
     <!-- A misbaha: one bead lights up for every tap on the star -->
     <section class="tasbih" aria-label="التسبيح">
       <p class="tasbih__phrase" id="sp-tasbih-phrase"></p>
@@ -70,6 +74,9 @@
     </footer>
 
     <script src="/assets/js/prayer-arch.js"></script>
+    <script src="/assets/js/data/athkar.js"></script>
+    <script src="/assets/js/athkar.js"></script>
+    <script src="/assets/js/athkar-reader.js"></script>
     <script src="/assets/js/sidepanel.js"></script>
   </body>
 </html>

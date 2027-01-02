@@ -12,6 +12,7 @@
  *   ✓ share as PNG
  *   ✓ weekly report modal
  *   ✓ Friday / Ramadan banner
+ *   ✓ athkar reader and reminders (athkar-reader.js)
  *   ✓ dua-of-the-moment card
  *   ✓ background theme (CSS variable swap — free)
  *   ✓ offline fallback via background worker
@@ -551,8 +552,10 @@
     const wordMap = new Map();
 
     // Reference line under the verse: "سورة X · الآية N"
-    const ref = el("div", {
+    const ref = el("a", {
       class: "nt__ref-line",
+      href: `/mushaf.html?v=${verse.verse_key}`,
+      title: "افتحها في المصحف",
       text: `سورة ${surahName}، الآية ${toAr(ayahNumber)}`,
     });
 
@@ -1703,6 +1706,8 @@
     const { name, value } = e.target;
     if (name === "nt-radio-enabled")
       return QS_radio.set({ enabled: value === "on" });
+    if (name === "nt-athkar-enabled")
+      return QS_athkar.set({ enabled: value === "on" });
     const isTheme = name === "nt-theme";
     if (isTheme) switchLook("data-bg-theme", applyBgTheme, value);
     else switchLook("data-ui-style", applyUiStyle, value);
@@ -1764,6 +1769,23 @@
     if (document.activeElement !== $("nt-radio-volume"))
       $("nt-radio-volume").value = radio.volume;
   });
+
+  // ═══════ MUSHAF ════════════════════════════════════════════
+  // The button says where the reading stopped
+  chrome.storage.local.get(["qs_mushaf"], ({ qs_mushaf: last }) => {
+    if (last?.page > 1)
+      $("nt-mushaf-at").textContent = `تابع من صفحة ${toAr(last.page)}`;
+  });
+
+  // ═══════ ATHKAR ════════════════════════════════════════════
+  QS_athkarReader.pill($("nt-athkar"));
+  QS_athkar.watch(({ settings }) =>
+    pick("nt-athkar-enabled", settings.enabled ? "on" : "off"),
+  );
+  const onPrayed = QS_athkar.offer(QS_athkarReader.open, { atBottom: true });
+  // Opened here when the side panel couldn't be (see background.js)
+  const asked = new URLSearchParams(location.search).get("athkar");
+  if (asked) QS_athkarReader.open(asked);
 
   // Refresh prayer timings once a minute; move the sun and countdown once a second.
   setInterval(loadPrayer, 60 * 1000);
@@ -2225,6 +2247,7 @@
         if (val && val.prayerName) {
           QS_arch.showReminder(val.prayerKey || "", val.prayerName, {
             atBottom: true,
+            onPrayed,
           });
         } else {
           QS_arch.hideReminder();

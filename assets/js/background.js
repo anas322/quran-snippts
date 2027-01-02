@@ -16,7 +16,7 @@ try {
   console.warn("[QS bg] importScripts failed", e);
 }
 
-importScripts("radio.js");
+importScripts("radio.js", "athkar.js");
 
 const STORAGE_KEY = "qs_prefs";
 const AZAN_ACTIVE_KEY = "qs_azan_active";
@@ -105,11 +105,12 @@ function timeToDateToday(hhmm) {
 // ---- Alarm scheduling ---------------------------------------------------
 async function schedulePrayers() {
   try {
-    // Clear only our own alarms so we can reschedule cleanly.
+    // Clear only the prayer alarms; the radio, the athkar and a waiting
+    // "did you pray?" look after themselves.
     const existing = await chrome.alarms.getAll();
     await Promise.all(
       existing
-        .filter((a) => a.name.startsWith("qs-"))
+        .filter((a) => /^qs-(prayer|reschedule)-/.test(a.name))
         .map((a) => chrome.alarms.clear(a.name)),
     );
 
@@ -138,6 +139,9 @@ async function schedulePrayers() {
       return;
     }
 
+    // The athkar follow these times (see athkar.js)
+    chrome.storage.local.set({ [QS_athkar.TIMES_KEY]: timings });
+
     const now = Date.now();
     for (const key of PRAYER_KEYS) {
       const when = timeToDateToday(timings[key]);
@@ -164,7 +168,12 @@ function scheduleDailyReschedule() {
 // ---- Firing a prayer ----------------------------------------------------
 let azanCleanupTimer = null;
 
-async function firePrayer(prayerKey) {
+// The azan belongs to its minute. Chrome replays missed alarms when the
+// computer wakes up, and by then the time has passed.
+const AZAN_LATE_MS = 60 * 1000;
+
+// `at` is the moment of the prayer
+async function firePrayer(prayerKey, at = Date.now()) {
   const prefs = await getPrefs();
   const arName = PRAYER_NAMES_AR[prayerKey] || prayerKey;
 
@@ -190,10 +199,12 @@ async function firePrayer(prayerKey) {
 
   if (prefs.azanEnabled !== false) {
     try {
-      await playAzan(prayerKey, prefs);
+      await playAzan(prayerKey, prefs, at);
     } catch (err) {
       console.warn("[QS bg] azan playback failed", err);
     }
+    // The computer slept while the player was opening
+    if (Date.now() - at > AZAN_LATE_MS) return stopAzan();
     const reciter = AZAN_RECITERS[prefs.azanReciter] || AZAN_RECITERS.azan1;
     const duration = reciter.stopAfter || 60;
     // Persist azan state so any tab that loads while the azan is playing
@@ -329,7 +340,7 @@ async function ensureOffscreen() {
   await ready;
 }
 
-async function playAzan(prayerKey, prefs) {
+async function playAzan(prayerKey, prefs, at) {
   await ensureOffscreen();
   const p = prefs || (await getPrefs());
   const reciter = AZAN_RECITERS[p.azanReciter] || AZAN_RECITERS.azan1;
@@ -353,6 +364,7 @@ async function playAzan(prayerKey, prefs) {
       url,
       prayerKey,
       stopAfter: reciter.stopAfter,
+      playBefore: at + AZAN_LATE_MS,
     },
     () => {
       // Swallow "receiving end does not exist" — offscreen may still be booting.
@@ -404,6 +416,7 @@ async function openVerseTab() {
 chrome.runtime.onInstalled.addListener(() => {
   schedulePrayers();
   followRadio();
+  followAthkar();
   seedOfflineVerses().catch((err) =>
     console.warn("[QS bg] offline seed failed", err),
   );
@@ -412,6 +425,7 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(() => {
   schedulePrayers();
   followRadio();
+  followAthkar();
   seedOfflineVerses().catch(() => {});
   configureSidePanel();
 });
@@ -456,6 +470,35 @@ function sendToPlayer(msg) {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[QS_radio.KEY]) followRadio();
 });
+
+// ---- Athkar reminders ---------------------------------------------------
+const ATHKAR_ALARM = "qs-athkar";
+
+async function followAthkar() {
+  try {
+    const next = await QS_athkar.checkReminders();
+    if (next) chrome.alarms.create(ATHKAR_ALARM, { when: next });
+    else chrome.alarms.clear(ATHKAR_ALARM);
+  } catch (err) {
+    console.warn("[QS bg] athkar failed", err);
+  }
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes[QS_athkar.KEY] || changes[QS_athkar.TIMES_KEY]))
+    followAthkar();
+});
+
+// From a reminder on a website. The panel only opens while the click is
+// fresh, so nothing may be awaited before it.
+function openAthkar(set, sender) {
+  const opening = chrome.sidePanel.open({ windowId: sender.tab.windowId });
+  chrome.storage.local.set({ [QS_athkar.OPEN_KEY]: { set, at: Date.now() } });
+  opening.catch(() => {
+    chrome.storage.local.remove([QS_athkar.OPEN_KEY]);
+    chrome.tabs.create({ url: `newtab.html?athkar=${set}` });
+  });
+}
 
 // ---- Side panel --------------------------------------------------------
 function configureSidePanel() {
@@ -559,17 +602,18 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     schedulePrayers();
     return;
   }
+  if (alarm.name === ATHKAR_ALARM) {
+    followAthkar();
+    return;
+  }
   if (alarm.name === RADIO_ALARM) {
     followRadio();
     return;
   }
   const match = /^qs-prayer-(Fajr|Dhuhr|Asr|Maghrib|Isha)$/.exec(alarm.name);
   if (match) {
-    // If the alarm fires more than 10 minutes late (e.g. the browser or the
-    // system was asleep and Chrome is replaying missed alarms on wake-up),
-    // skip the azan — it would be disruptive and incorrect to play it late.
     const lateMs = Date.now() - alarm.scheduledTime;
-    if (lateMs > 10 * 60 * 1000) {
+    if (lateMs > AZAN_LATE_MS) {
       console.info(
         "[QS bg] skipping stale alarm",
         alarm.name,
@@ -577,9 +621,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
         Math.round(lateMs / 60000),
         "min late (browser was likely sleeping)",
       );
+      // "Did you pray?" still comes at its own time, if that is ahead
+      const remindAt = alarm.scheduledTime + 10 * 60 * 1000;
+      if (remindAt > Date.now())
+        chrome.alarms.create(`qs-reminder-${match[1]}`, { when: remindAt });
       return;
     }
-    firePrayer(match[1]);
+    firePrayer(match[1], alarm.scheduledTime);
     return;
   }
 
@@ -625,6 +673,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "qs-stop-azan") {
     stopAzan().then(() => sendResponse({ ok: true }));
     return true;
+  }
+  if (msg.type === "qs-athkar-open") {
+    openAthkar(msg.set, _sender);
+    return;
   }
   if (msg.type === "qs-radio-state") {
     chrome.storage.local.set({ [QS_radio.STATE_KEY]: msg.state });

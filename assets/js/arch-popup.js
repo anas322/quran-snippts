@@ -1,7 +1,7 @@
 /* =========================================================
  * Quran Snippets — the mihrab popup
  * One small arch used by every popup: the verse, the azan and the
- * "did you pray?" reminder. Used by content-script.js and newtab.js.
+ * "did you pray?" and athkar reminders. Used by content-script.js and newtab.js.
  * Styled by toast.css inside a shadow root, so websites can't affect it.
  * ========================================================= */
 
@@ -98,6 +98,8 @@ self.QS_arch = (function () {
     close: '<path d="M18 6L6 18M6 6l12 12"/>',
     mute: '<path d="M11 5L6 9H2v6h4l5 4zM23 9l-6 6M17 9l6 6"/>',
     check: '<path d="M20 6L9 17l-5-5"/>',
+    beads:
+      '<circle cx="12" cy="4" r="2"/><circle cx="18" cy="7.5" r="2"/><circle cx="18" cy="14" r="2"/><circle cx="6" cy="7.5" r="2"/><circle cx="6" cy="14" r="2"/><path d="M8 15.5l4 2.5 4-2.5M12 18v4"/>',
   };
   const icon = (name) =>
     `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -313,7 +315,10 @@ self.QS_arch = (function () {
   // ---- Prayer popups: one line and one main button -----------------------
   const notices = {}; // name -> { key, popup }, while wanted on screen
 
-  async function notice(name, { key, title, action, onAction, ...options }) {
+  async function notice(
+    name,
+    { key, title, action, onAction, onClose, ...options },
+  ) {
     if (notices[name]?.key === key) return; // already showing this one
     hideNotice(name);
     const entry = (notices[name] = { key, popup: null });
@@ -347,6 +352,7 @@ self.QS_arch = (function () {
     popup.q(".b-close").addEventListener("click", () => popup.close());
     popup.onclose = () => {
       if (notices[name] === entry) delete notices[name];
+      onClose?.();
     };
     entry.popup = popup;
     popup.show();
@@ -374,14 +380,27 @@ self.QS_arch = (function () {
       duration: remainingMs || 60000,
     });
 
-  const showReminder = (prayerKey, prayerName, options) =>
+  const showReminder = (prayerKey, prayerName, { onPrayed, ...options } = {}) =>
     notice("reminder", {
       key: prayerKey || prayerName,
       title: `هل صليت ${prayerName}؟`,
       action: { icon: "check", text: "صليت" },
-      onAction: () => logPrayer(prayerKey, prayerName),
+      onAction() {
+        logPrayer(prayerKey, prayerName);
+        onPrayed?.();
+      },
       order: 1,
       duration: 12000,
+      ...options,
+    });
+
+  const showAthkar = (title, { onStart, ...options }) =>
+    notice("athkar", {
+      key: title,
+      title,
+      action: { icon: "beads", text: "ابدأ" },
+      onAction: onStart,
+      order: 1,
       ...options,
     });
 
@@ -412,5 +431,7 @@ self.QS_arch = (function () {
     hideAzan: () => hideNotice("azan"),
     showReminder,
     hideReminder: () => hideNotice("reminder"),
+    showAthkar,
+    hideAthkar: () => hideNotice("athkar"),
   };
 })();

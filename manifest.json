@@ -2,8 +2,8 @@
   "manifest_version": 3,
 
   "name": "Quran Snippets",
-  "description": "آية قرآنية مع التلاوة والتفسير ومعاني الكلمات، ومواقيت الصلاة والأدعية، في كل تبويب جديد وأثناء التصفح.",
-  "version": "1.13.2",
+  "description": "المصحف كاملًا بأصوات ١٠٠ قارئ، وآية مع التفسير ومعاني الكلمات، ومواقيت الصلاة والأذكار والأدعية، في كل تبويب جديد.",
+  "version": "1.15.1",
   "icons": {
     "16": "/assets/images/icons/icon16.png",
     "32": "/assets/images/icons/icon32.png",
@@ -57,6 +57,7 @@
         "/assets/js/data/word-meanings.js",
         "/assets/js/arch-popup.js",
         "/assets/js/radio.js",
+        "/assets/js/athkar.js",
         "/assets/js/content-script.js",
         "/assets/js/radio-button.js"
       ],

@@ -390,8 +390,8 @@ button {
   }
 }
 
-/* ─── Azan and prayer reminder ────────────────────────────── */
-.card:is(.is-azan, .is-reminder) {
+/* ─── Azan, prayer and athkar reminders ────────────────────────────── */
+.card:is(.is-azan, .is-reminder, .is-athkar) {
   width: min(240px, calc(100vw - 24px));
   padding: 27px 14px 10px;
 }
