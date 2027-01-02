@@ -16,7 +16,7 @@ try {
   console.warn("[QS bg] importScripts failed", e);
 }
 
-importScripts("radio.js", "athkar.js");
+importScripts("radio.js", "athkar.js", "journey.js");
 
 const STORAGE_KEY = "qs_prefs";
 const AZAN_ACTIVE_KEY = "qs_azan_active";
@@ -608,6 +608,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
   if (alarm.name === RADIO_ALARM) {
     followRadio();
+    QS_radio.get().then(({ radio, state }) => {
+      if (radio.on && state === "playing") QS_journey.record("radio");
+    });
     return;
   }
   const match = /^qs-prayer-(Fajr|Dhuhr|Asr|Maghrib|Isha)$/.exec(alarm.name);
@@ -659,9 +662,32 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// The misbaha: counts how many beads were added
+chrome.storage.onChanged.addListener((changes, area) => {
+  const beads = area === "local" && changes.qs_tasbih;
+  if (!beads?.newValue) return;
+  const { oldValue: was, newValue: now } = beads;
+  const before = was?.todayDate === now.todayDate ? was.todayTotal || 0 : 0;
+  const n = (now.todayTotal || 0) - before;
+  if (n > 0) QS_journey.record("taps", { n });
+});
+
 // Popup-triggered actions.
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg || typeof msg !== "object") return;
+  if (msg.type === "qs-did") {
+    const { action, n, key, reciter, set } = msg;
+    QS_journey.record(action, { n, key, reciter, set });
+    return;
+  }
+  if (msg.type === "qs-journey-open") {
+    QS_journey.open().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  if (msg.type === "qs-journey-claim") {
+    QS_journey.claim().then((events) => sendResponse({ events: events || [] }));
+    return true;
+  }
   if (msg.type === "qs-reschedule-prayers") {
     schedulePrayers().then(() => sendResponse({ ok: true }));
     return true;

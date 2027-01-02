@@ -32,6 +32,13 @@
     90: "القرطبي",
   };
 
+  // For the journey (see journey.js): only background.js keeps the score
+  const did = (action, details) => {
+    try {
+      chrome.runtime.sendMessage({ type: "qs-did", action, ...details }).catch(() => {});
+    } catch {}
+  };
+
   function getPrefsSync(defaults) {
     return new Promise((resolve) => {
       try {
@@ -277,7 +284,17 @@
 
     const audioEl = document.createElement("audio");
     QS_radio.quietDuring(audioEl);
-    popup.onclose = () => audioEl.pause();
+    // Left on screen long enough to be read
+    const readTimer = setInterval(() => {
+      if (document.visibilityState !== "visible" || ++readFor < 8) return;
+      clearInterval(readTimer);
+      did("verse", { key: verseKey });
+    }, 1000);
+    let readFor = 0;
+    popup.onclose = () => {
+      clearInterval(readTimer);
+      audioEl.pause();
+    };
     q(".b-close").addEventListener("click", () => popup.close());
 
     // ---- Translation and tafsir
@@ -323,6 +340,7 @@
           .trim();
         textEl.textContent = clean || "لا يتوفر تفسير لهذه الآية.";
         tafsirState = "loaded";
+        if (clean) did("tafsir", { key: verseKey });
       } catch (err) {
         console.warn("[Quran Snippets] tafsir fetch failed", err);
         textEl.textContent = "تعذّر تحميل التفسير — حاول لاحقًا.";
@@ -380,6 +398,7 @@
     audioEl.addEventListener("ended", () => {
       setActiveWord(null);
       setPlaying(false);
+      did("listen");
     });
     audioEl.addEventListener("timeupdate", () => {
       if (!audioEl.duration) return;

@@ -344,6 +344,7 @@
         `﴿${Q.text(chosen)}﴾ [${Q.surah(Q.surahOf(chosen)).name}: ${toAr(Q.ayahOf(chosen))}]`,
       );
       toast("نُسخت الآية");
+      did("share", { key: `m${chosen}` });
     },
   };
   menu.addEventListener("click", (e) => {
@@ -400,6 +401,7 @@
       const source = document.createElement("p");
       source.className = "soft";
       source.textContent = tafsir.resource_name || "";
+      did("tafsir", { key });
       box.append(source);
     } catch (err) {
       console.warn("[QS mushaf] tafsir failed", err);
@@ -623,6 +625,26 @@
       speed: prefs.speed,
     });
   }
+
+  // For the journey (see journey.js): only background.js keeps the score
+  const did = (action, details) => {
+    try {
+      chrome.runtime.sendMessage({ type: "qs-did", action, ...details }).catch(() => {});
+    } catch {}
+  };
+  player.onHeard((v, reciter) => did("listen", { reciter }));
+  // A page counts once it has been open, and looked at, long enough to read
+  const READ_SECONDS = 15;
+  let openFor = 0;
+  let openPages = "";
+  setInterval(() => {
+    if (openPages !== shown.join()) {
+      openPages = shown.join();
+      openFor = 0;
+    }
+    if (document.visibilityState !== "visible" || ++openFor !== READ_SECONDS * shown.length) return;
+    for (const page of shown) did("page", { key: page });
+  }, 1000);
 
   // ---- The player's bar --------------------------------------------------
   const PLAY = "M8 5v14l11-7z";

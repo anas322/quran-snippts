@@ -21,6 +21,7 @@ self.QS_mushafPlayer = (function () {
   const state = { status: "off", v: null, only: false };
 
   let tell = () => {};
+  let heard = () => {};
   let job = 0; // a newer request cancels the older ones
   let times = null; // [{ from, to }] of the surah that is loaded, by ayah
   let loaded = ""; // reciter + surah of `times` and the audio
@@ -119,6 +120,7 @@ self.QS_mushafPlayer = (function () {
     const over =
       audio.ended || (last || !next ? now >= times[i].to + (next ? 0 : 0.4) : now >= next.from - LEAD);
     if (!over) return;
+    heard(state.v, options.reciter[0]);
     if (round < options.repeat) {
       round++;
       audio.currentTime = Math.max(0, times[i].from - LEAD);
@@ -195,6 +197,10 @@ self.QS_mushafPlayer = (function () {
 
   return {
     audio, options, state, play, pause, resume, stop, step, set,
+    // Called for every verse that was heard to its end
+    onHeard(callback) {
+      heard = callback;
+    },
     onChange(callback) {
       tell = callback;
     },

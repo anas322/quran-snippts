@@ -424,6 +424,10 @@ self.QS_arch = (function () {
         });
         chrome.storage.local.set({ qs_prayer_log: log });
       });
+      if (prayerKey)
+        chrome.runtime
+          .sendMessage({ type: "qs-did", action: "prayer", key: prayerKey })
+          .catch(() => {});
     } catch {}
   }
 
@@ -437,6 +441,7 @@ self.QS_arch = (function () {
     icon,
     showAzan,
     hideAzan: () => hideNotice("azan"),
+    logPrayer,
     showReminder,
     hideReminder: () => hideNotice("reminder"),
     showAthkar,

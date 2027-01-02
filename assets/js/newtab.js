@@ -7,10 +7,9 @@
  *   ✓ audio recitation with read-along highlight
  *   ✓ tafsir panel (fetched on demand)
  *   ✓ Hijri + Gregorian dates
- *   ✓ streak tracker
+ *   ✓ journey: points, badges, streak (journey-ui.js)
  *   ✓ prayer arch + countdown
  *   ✓ share as PNG
- *   ✓ weekly report modal
  *   ✓ Friday / Ramadan banner
  *   ✓ athkar reader and reminders (athkar-reader.js)
  *   ✓ dua-of-the-moment card
@@ -28,8 +27,6 @@
   const TRANSLATION_ID = 20; // Sahih International (EN)
 
   const STORAGE_KEY = "qs_prefs";
-  const STREAK_KEY = "qs_streak";
-  const HISTORY_KEY = "qs_history";
   const BG_THEME_KEY = "qs_bg_theme";
   const UI_STYLE_KEY = "qs_ui_style";
   const LAST_VERSE_KEY = "qs_last_verse";
@@ -538,6 +535,14 @@
   }
 
   // ---- Verse card render -------------------------------------------------
+  // For the journey (see journey.js): only background.js keeps the score
+  const did = (action, details) => {
+    try {
+      chrome.runtime.sendMessage({ type: "qs-did", action, ...details }).catch(() => {});
+    } catch {}
+  };
+  let readTimer = null;
+
   function renderVerse(target, verse, prefs) {
     const verseKey = verse.verse_key;
     const chapterId = verse.chapter_id || Number(verseKey.split(":")[0]);
@@ -728,7 +733,14 @@
       ayahNum: ayahNumber,
       translationText,
     };
-    trackVerseView(verseKey, surahName, ayahNumber, prefs.theme || "all");
+    // Left on screen long enough to be read
+    clearInterval(readTimer);
+    let readFor = 0;
+    readTimer = setInterval(() => {
+      if (document.visibilityState !== "visible" || ++readFor < 8) return;
+      clearInterval(readTimer);
+      did("verse", { key: verseKey });
+    }, 1000);
     recordLastVerse(verse, surahName, ayahNumber);
 
     // ---- Translation toggle
@@ -764,6 +776,7 @@
           .trim();
         textEl.textContent = clean || "لا يتوفر تفسير لهذه الآية.";
         tafsirLoaded = true;
+        if (clean) did("tafsir", { key: verseKey });
       } catch (err) {
         console.warn("[QS newtab] tafsir fetch failed", err);
         textEl.textContent = "تعذّر تحميل التفسير — حاول لاحقًا.";
@@ -913,6 +926,7 @@
     });
 
     audioEl.addEventListener("ended", () => {
+      did("listen");
       playPauseBtn.innerHTML = PLAY_SVG;
       if (activeWord != null) {
         const prev = wordMap.get(activeWord);
@@ -961,126 +975,6 @@
         },
       });
     } catch {}
-  }
-
-  // ---- Streak tracker ----------------------------------------------------
-  function initStreak() {
-    if (!chrome?.storage?.local) return;
-    const today = new Date().toLocaleDateString("en-CA");
-    const yest = new Date(Date.now() - 86400000).toLocaleDateString("en-CA");
-    chrome.storage.local.get([STREAK_KEY], (data) => {
-      let d = data[STREAK_KEY] || { count: 0, lastDate: null };
-      if (d.lastDate === today) {
-        // already counted
-      } else if (d.lastDate === yest) {
-        d = { count: (d.count || 0) + 1, lastDate: today };
-      } else {
-        d = { count: 1, lastDate: today };
-      }
-      chrome.storage.local.set({ [STREAK_KEY]: d });
-      const wrap = $("nt-streak");
-      const cnt = $("nt-streak-count");
-      if (wrap && cnt && d.count >= 1) {
-        cnt.textContent = toAr(d.count);
-        const lbl = $("nt-streak-label");
-        if (lbl) lbl.textContent = d.count >= 3 && d.count <= 10 ? "أيام" : "يوم";
-        wrap.hidden = false;
-      }
-    });
-  }
-
-  // ---- Weekly report -----------------------------------------------------
-  function trackVerseView(verseKey, surahName, ayahNum, themeName) {
-    if (!chrome?.storage?.local) return;
-    const today = new Date().toLocaleDateString("en-CA");
-    chrome.storage.local.get([HISTORY_KEY], (data) => {
-      const history = data[HISTORY_KEY] || {};
-      if (!history[today]) history[today] = [];
-      if (!history[today].some((v) => v.key === verseKey)) {
-        history[today].push({
-          key: verseKey,
-          surah: surahName,
-          ayah: ayahNum,
-          theme: themeName,
-        });
-      }
-      // Keep only last 7 days
-      const keys = Object.keys(history).sort().reverse();
-      keys.slice(7).forEach((k) => delete history[k]);
-      chrome.storage.local.set({ [HISTORY_KEY]: history }, () => {
-        // Refresh the small stats block after each new verse is recorded.
-        if (typeof renderReportStats === "function") renderReportStats();
-      });
-    });
-  }
-
-  function showWeeklyReport() {
-    if (!chrome?.storage?.local) return;
-    const DAY_NAMES = [
-      "الأحد",
-      "الاثنين",
-      "الثلاثاء",
-      "الأربعاء",
-      "الخميس",
-      "الجمعة",
-      "السبت",
-    ];
-    const THEME_LABELS = {
-      all: "عام",
-      mercy: "رحمة",
-      patience: "صبر",
-      gratitude: "شكر",
-      repentance: "توبة",
-      paradise: "جنة",
-      guidance: "هداية",
-      remembrance: "ذكر",
-      hope: "أمل",
-    };
-    chrome.storage.local.get([HISTORY_KEY], (data) => {
-      const history = data[HISTORY_KEY] || {};
-      const overlay = $("nt-report-overlay");
-      const body = $("nt-report-body");
-      if (!overlay || !body) return;
-      let html = "";
-      let total = 0;
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(Date.now() - i * 86400000);
-        const key = d.toLocaleDateString("en-CA");
-        const verses = history[key] || [];
-        if (!verses.length) continue;
-        total += verses.length;
-        const label =
-          i === 0 ? "اليوم" : i === 1 ? "أمس" : DAY_NAMES[d.getDay()];
-        const dateFmt = new Intl.DateTimeFormat("ar", {
-          day: "numeric",
-          month: "long",
-        });
-        html += `<div class="nt__report-day">
-          <h3 class="nt__report-day-title">
-            <span class="nt__report-day-name">${label}</span>
-            <span class="nt__report-day-date">${dateFmt.format(d)}</span>
-          </h3>
-          <ul class="nt__report-verses">${verses
-            .map(
-              (v) =>
-                `<li>
-              <span class="nt__report-surah">سورة ${v.surah}</span>
-              <span class="nt__report-ayah">الآية ${toAr(v.ayah)}</span>
-              ${
-                v.theme && v.theme !== "all"
-                  ? `<span class="nt__report-theme">${THEME_LABELS[v.theme] || v.theme}</span>`
-                  : ""
-              }
-            </li>`,
-            )
-            .join("")}</ul>
-        </div>`;
-      }
-      body.innerHTML = !html
-        ? '<p class="nt__report-empty">لا توجد آيات مسجّلة هذا الأسبوع بعد</p>'
-        : `<p class="nt__report-total">قرأت <b>${toAr(total)}</b> ${total === 1 ? "آية" : "آيات"} هذا الأسبوع</p>${html}`;
-      overlay.hidden = false;
-    });
   }
 
   // ---- Share as image ----------------------------------------------------
@@ -1209,6 +1103,7 @@
     ctx.fillStyle = "rgba(245,241,234,0.4)";
     ctx.fillText("Quran Snippets · لقطات قرآنية", W / 2, py + ph - 26);
 
+    did("share", { key: `${surahName} ${ayahNum}` });
     canvas.toBlob(async (blob) => {
       const btn = $("nt-share");
       try {
@@ -1553,6 +1448,7 @@
     const srcEl = $("nt-dua-source");
     const nextBtn = $("nt-dua-next");
     if (!textEl) return;
+    let duaTimer = null;
     let seedOffset = Math.floor(Math.random() * 100000);
     function render() {
       const hour = new Date().getHours();
@@ -1568,6 +1464,9 @@
       nextBtn.addEventListener("click", () => {
         seedOffset++;
         render();
+        // Counted once there was time to say it
+        clearTimeout(duaTimer);
+        duaTimer = setTimeout(() => did("dua", { key: textEl.textContent.slice(0, 40) }), 5000);
         if (!calmMotion)
           for (const node of [textEl, catEl, srcEl])
             node?.animate(
@@ -1619,50 +1518,12 @@
   initUiStyle();
   new ResizeObserver(drawArch).observe($("nt-arch"));
   document.fonts?.ready.then(fitVerse);
-  initStreak();
   renderGreeting();
   initDuaCard();
   loadVerse();
   loadPrayer();
-  renderReportStats();
-
-  // ---- Weekly-report summary stats (right-column card) ------------------
-  function renderReportStats() {
-    if (!chrome?.storage?.local) return;
-    chrome.storage.local.get([HISTORY_KEY, STREAK_KEY], (data) => {
-      const history = data[HISTORY_KEY] || {};
-      let verses = 0;
-      const themes = new Set();
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(Date.now() - i * 86400000).toLocaleDateString(
-          "en-CA",
-        );
-        for (const v of history[d] || []) {
-          verses++;
-          if (v.theme) themes.add(v.theme);
-        }
-      }
-      const streak = (data[STREAK_KEY] && data[STREAK_KEY].count) || 0;
-      const v = $("nt-report-verses");
-      const s = $("nt-report-streak");
-      const t = $("nt-report-themes");
-      if (v) v.textContent = toAr(verses);
-      if (s) s.textContent = toAr(streak);
-      if (t) t.textContent = toAr(themes.size);
-    });
-  }
 
   // ---- Wire up static controls ------------------------------------------
-  $("nt-report")?.addEventListener("click", showWeeklyReport);
-
-  $("nt-report-close")?.addEventListener("click", () => {
-    const o = $("nt-report-overlay");
-    if (o) o.hidden = true;
-  });
-  $("nt-report-overlay")?.addEventListener("click", (e) => {
-    if (e.target === e.currentTarget) e.currentTarget.hidden = true;
-  });
-
   $("nt-nav-tasbih")?.addEventListener("click", async () => {
     // Open the extension's side panel (which hosts the tasbih counter).
     try {
@@ -1699,13 +1560,12 @@
     if (e.key !== "Escape") return;
     toggleLook(false);
     toggleRadioSheet(false);
-    const report = $("nt-report-overlay");
-    if (report) report.hidden = true;
   });
   $("nt-look")?.addEventListener("change", (e) => {
     const { name, value } = e.target;
     if (name === "nt-radio-enabled")
       return QS_radio.set({ enabled: value === "on" });
+    if (name === "nt-journey-enabled") return QS_journey.setOn(value === "on");
     if (name === "nt-athkar-enabled")
       return QS_athkar.set({ enabled: value === "on" });
     const isTheme = name === "nt-theme";

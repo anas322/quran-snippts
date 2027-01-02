@@ -54,6 +54,13 @@ self.QS_athkar = (function () {
   const write = (data) =>
     new Promise((resolve) => chrome.storage.local.set(data, resolve));
 
+  // For the journey (see journey.js): only background.js keeps the score
+  const did = (action, details) => {
+    try {
+      chrome.runtime.sendMessage({ type: "qs-did", action, ...details }).catch(() => {});
+    } catch {}
+  };
+
   // ---- Time --------------------------------------------------------------
   // Used until the real times have loaded once
   const USUAL = { Fajr: "05:00", Dhuhr: "12:00", Asr: "15:30", Maghrib: "18:00", Isha: "19:30" };
@@ -158,6 +165,7 @@ self.QS_athkar = (function () {
       for (const old of Object.keys(all).sort().slice(0, -60)) delete all[old];
       await write({ [DAYS_KEY]: all });
       await clearReminder(name);
+      did(...(name === "prayer" ? ["after", { key: log.prayer }] : ["athkar", { key: name, set: name }]));
     });
 
   // Calls back now and after every change, from any page

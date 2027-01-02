@@ -266,19 +266,6 @@ button {
   transform: rotate(1turn);
   transition: transform 0.6s;
 }
-.nt__streak {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  margin-inline-end: 10px;
-  white-space: nowrap;
-}
-.nt__streak b {
-  color: var(--accent);
-  font-size: 22px;
-  font-weight: 600;
-}
-
 /* The mushaf and the athkar of this moment, in the other empty corner
    beside the arch. They hang over it, so the arch keeps its height. */
 .nt__side {
@@ -847,26 +834,7 @@ button {
   width: 20px;
   fill: var(--accent);
 }
-.nt__week {
-  justify-self: end;
-}
-.nt__week dl {
-  display: flex;
-  gap: 30px;
-}
-.nt__week dl div {
-  display: flex;
-  flex-direction: column;
-}
-.nt__week dd {
-  font-size: 30px;
-  font-weight: 300;
-  line-height: 1.25;
-}
-.nt__week dt {
-  color: var(--soft);
-  font-size: 12px;
-}
+
 .nt__link {
   margin-top: 4px;
   padding: 4px 0;
@@ -1057,8 +1025,7 @@ button {
 }
 
 /* ─── Dialogs ─────────────────────────────────────────────── */
-.nt__link-overlay,
-.nt__report-overlay {
+.nt__link-overlay {
   position: fixed;
   inset: 0;
   z-index: 30;
@@ -1067,8 +1034,7 @@ button {
   padding: 16px;
   background: rgb(0 0 0 / 0.55);
 }
-.nt__link-modal,
-.nt__report-modal {
+.nt__link-modal {
   position: relative;
   width: min(420px, 100%);
   max-height: min(640px, 100%);
@@ -1077,8 +1043,7 @@ button {
   border-radius: 24px;
   background: rgb(var(--pane));
 }
-.nt__link-modal__close,
-.nt__report-close {
+.nt__link-modal__close {
   position: absolute;
   top: 18px;
   left: 18px;
@@ -1088,8 +1053,7 @@ button {
   height: 36px;
   padding: 0;
 }
-.nt__link-modal__title,
-.nt__report-title {
+.nt__link-modal__title {
   margin-bottom: 18px;
   font-size: 20px;
   font-weight: 600;
@@ -1130,36 +1094,6 @@ button {
   margin-top: 10px;
   color: var(--accent);
   font-size: 13px;
-}
-.nt__report-total b {
-  color: var(--accent);
-  font-size: 20px;
-}
-.nt__report-day-title {
-  display: flex;
-  justify-content: space-between;
-  margin: 18px 0 0;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--hair);
-  font-size: 14px;
-  font-weight: 500;
-}
-.nt__report-day-date,
-.nt__report-ayah {
-  color: var(--soft);
-  font-weight: 400;
-}
-.nt__report-verses {
-  list-style: none;
-}
-.nt__report-verses li {
-  display: flex;
-  gap: 12px;
-  padding: 7px 0;
-}
-.nt__report-theme {
-  margin-inline-start: auto;
-  color: var(--accent);
 }
 
 /* ─── Zen: the arch, the verse, nothing else ──────────────── */
@@ -1203,10 +1137,7 @@ html[data-ui-style="zen"] .nt__radio {
   .nt__foot h2 {
     justify-content: center;
   }
-  .nt__week {
-    justify-self: center;
-  }
-  .nt__inside {
+    .nt__inside {
     width: calc(var(--half, 150px) * 1.7);
   }
   .nt__actions {
@@ -1364,8 +1295,7 @@ html[data-ui-style="zen"] .nt__radio {
 
 /* Panels and dialogs: @starting-style plays the way in, [hidden] the way out */
 .nt__sheet,
-.nt__link-overlay,
-.nt__report-overlay {
+.nt__link-overlay {
   transition:
     opacity 0.3s ease-out,
     translate 0.45s var(--glide),
@@ -1378,17 +1308,15 @@ html[data-ui-style="zen"] .nt__radio {
 .nt__sheet--right[hidden] {
   translate: 48px 0;
 }
-.nt__link-overlay[hidden],
-.nt__report-overlay[hidden] {
+.nt__link-overlay[hidden] {
   opacity: 0;
 }
-.nt__link-modal,
-.nt__report-modal {
+.nt__link-modal {
   transition:
     translate 0.45s var(--glide),
     scale 0.45s var(--glide);
 }
-[hidden] > :is(.nt__link-modal, .nt__report-modal) {
+[hidden] > .nt__link-modal {
   translate: 0 18px;
   scale: 0.97;
 }
@@ -1400,12 +1328,10 @@ html[data-ui-style="zen"] .nt__radio {
   .nt__sheet--right {
     translate: 48px 0;
   }
-  .nt__link-overlay,
-  .nt__report-overlay {
+  .nt__link-overlay {
     opacity: 0;
   }
-  .nt__link-modal,
-  .nt__report-modal {
+  .nt__link-modal {
     translate: 0 18px;
     scale: 0.97;
   }
